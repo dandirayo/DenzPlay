@@ -1,6 +1,6 @@
 # DENZPLAY — Indie Game Studio & Web Arcade Portal
 
-**DenzPlay** (`dandirayo/DenzGames`) adalah company profile & web game portal bergaya cyberpunk-arcade untuk studio game independen karya **Dandi Prayogatama** — **100% berbasis web**, tanpa Windows launcher.
+**DenzPlay** (`dandirayo/DenzPlay`) adalah company profile & web game portal bergaya cyberpunk-arcade untuk studio game independen karya **Dandi Prayogatama** — **100% berbasis web**, tanpa Windows launcher.
 
 ## Fitur Utama
 

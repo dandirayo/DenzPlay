@@ -69,7 +69,7 @@ const server = http.createServer(async (req, res) => {
 });
 
 server.listen(PORT, HOST, () => {
-  console.log(`DenzGames Web Portal running:`);
+  console.log(`DenzPlay Web Portal running:`);
   console.log(`  Local : http://127.0.0.1:${PORT}`);
   console.log(`  LAN   : http://10.72.166.182:${PORT}`);
 });

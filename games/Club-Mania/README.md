@@ -24,7 +24,7 @@
 
 ### Lewat Portal DenzPlay (Direkomendasikan)
 
-Dari root repository `DenzGames`:
+Dari root repository `DenzPlay`:
 
 ```bash
 node server.mjs

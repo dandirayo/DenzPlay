@@ -5,7 +5,7 @@ export const studioMeta = {
   name: 'DenzPlay',
   tagline: 'INDIE GAME STUDIO',
   founder: 'Dandi Prayogatama',
-  githubUrl: 'https://github.com/dandirayo/DenzGames',
+  githubUrl: 'https://github.com/dandirayo/DenzPlay',
   email: 'hello@denzplay.studio',
   discordUrl: 'https://discord.com',
   socialUrl: 'https://x.com',
@@ -24,7 +24,7 @@ export const gamesData = {
     pitch:
       'Build your dream neon nightclub from an empty floor to a three-district nightlife empire. Design isometric dance floors, hire active staff, upgrade 10-tier DJ booths, and keep the crowd moving at 60 FPS — right inside your browser.',
     playUrl: 'games/Club-Mania/index.html',
-    githubUrl: 'https://github.com/dandirayo/DenzGames/tree/main/games/Club-Mania',
+    githubUrl: 'https://github.com/dandirayo/DenzPlay/tree/main/games/Club-Mania',
     screenshots: [
       {
         src: 'games/Club-Mania/assets/venues/atap_arunika.jpg',
