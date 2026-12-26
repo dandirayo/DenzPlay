@@ -54,7 +54,10 @@ const server = http.createServer(async (req, res) => {
     res.writeHead(200, {
       'Content-Type': mime,
       'Content-Length': stat.size,
-      'Cache-Control': ext === '.html' || ext === '.json' ? 'no-cache' : 'public, max-age=3600',
+      'Cache-Control':
+        ext === '.html' || ext === '.json' || ext === '.css' || ext === '.js'
+          ? 'no-cache'
+          : 'public, max-age=3600',
     });
     if (req.method === 'HEAD') {
       res.end();

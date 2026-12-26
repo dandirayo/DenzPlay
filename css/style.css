@@ -2593,3 +2593,186 @@ section[id],
     bottom: 14px;
   }
 }
+
+
+/* ======================================================
+   SCREENSHOT-VERIFIED FIX: ZERO-WRAP NAVBAR CONTROLS &
+   VIEWPORT-FITTED HERO (DeX / Tablet / Phone / Desktop)
+   ====================================================== */
+
+/* 1. Never wrap text inside navbar pills or buttons */
+.brand-btn,
+.sfx-btn,
+.btn,
+.btn-sm,
+.player-pill {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.site-header .container {
+  max-width: 1260px;
+}
+
+.site-header .header-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 0.5rem;
+}
+
+.site-header .sfx-btn,
+.site-header .btn-sm,
+.site-header .player-pill {
+  min-height: 36px;
+  height: 36px;
+  padding: 0 0.85rem;
+  font-size: 0.82rem;
+  line-height: 1;
+}
+
+.site-header .player-pill {
+  padding: 0 0.65rem 0 0.3rem;
+}
+
+/* Switch to clean 2-row header below 1180px (covers tablet landscape & DeX) */
+@media (max-width: 1180px) {
+  .header-inner {
+    flex-wrap: wrap;
+    min-height: 58px;
+    padding-top: 0.45rem;
+    padding-bottom: 0.35rem;
+    row-gap: 0.35rem;
+  }
+
+  .brand-btn {
+    order: 1;
+  }
+
+  .header-actions {
+    order: 2;
+    margin-left: auto;
+  }
+
+  .header-actions .sfx-label {
+    display: none;
+  }
+
+  .site-header .sfx-btn {
+    width: 36px;
+    padding: 0;
+    justify-content: center;
+  }
+
+  .nav-links {
+    display: flex !important;
+    order: 3;
+    flex: 1 0 100%;
+    justify-content: center;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+    padding: 0.3rem 0 0.1rem;
+    border-top: 1px solid rgba(169, 158, 196, 0.14);
+    gap: 0.25rem;
+  }
+
+  .nav-links::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .nav-links {
+    justify-content: flex-start;
+  }
+
+  .site-header .header-actions [data-play-featured] {
+    display: none;
+  }
+
+  .site-header .btn-sm {
+    padding: 0 0.72rem;
+    font-size: 0.78rem;
+  }
+}
+
+/* 2. Viewport-height-aware Hero Portal (fits cleanly above the fold without clipping) */
+.portal-hero {
+  min-height: calc(100dvh - 66px);
+  padding: clamp(0.75rem, 2.2dvh, 1.75rem) 1rem clamp(0.9rem, 2.5dvh, 2rem);
+}
+
+.marquee {
+  margin-bottom: clamp(0.75rem, 2dvh, 1.45rem);
+  padding: clamp(0.6rem, 1.5dvh, 1rem) clamp(1.25rem, 4.5vw, 3rem);
+}
+
+.marquee-title {
+  font-size: clamp(1.7rem, min(5.8vw, 6.2dvh), 3.6rem);
+}
+
+.marquee-sub {
+  margin-top: 0.3rem;
+  font-size: clamp(0.72rem, min(1.8vw, 2dvh), 1.02rem);
+}
+
+.storefront {
+  gap: clamp(0.75rem, 2.5vw, 2rem);
+}
+
+.door-portal {
+  width: clamp(180px, min(28vw, 34dvh), 270px);
+  height: clamp(210px, min(35vw, 41dvh), 310px);
+}
+
+.gamer-silhouette {
+  width: clamp(60px, 9dvh, 78px);
+  height: auto;
+}
+
+.enter-prompt {
+  padding: 0.45rem 0.85rem;
+  font-size: clamp(0.68rem, 1.6vw, 0.78rem);
+}
+
+.neon-sign {
+  padding: 0.42rem 0.82rem;
+  font-size: clamp(0.7rem, 1.4vw, 0.8rem);
+}
+
+.skip-intro {
+  margin-top: clamp(0.55rem, 1.6dvh, 1.1rem);
+  font-size: 0.82rem;
+}
+
+/* Clean mobile hero layout (360px–640px) */
+@media (max-width: 640px) {
+  .portal-hero {
+    min-height: auto;
+    padding: 1.15rem 0.85rem 1.5rem;
+  }
+
+  .marquee {
+    width: 100%;
+    padding: 0.75rem 1rem;
+  }
+
+  .storefront {
+    gap: 0.85rem;
+  }
+
+  .side-banners {
+    gap: 0.45rem;
+  }
+
+  .neon-sign {
+    padding: 0.35rem 0.65rem;
+    font-size: 0.68rem;
+  }
+
+  .door-portal {
+    width: 196px;
+    height: 238px;
+  }
+}
