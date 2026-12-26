@@ -19,9 +19,21 @@ export class BuildManager {
     this.gridEl = document.getElementById('shop-grid');
     this.placeBarEl = document.getElementById('placement-bar');
     this.placeLabelEl = document.getElementById('placement-label');
+    this.placeConfirmBtn = document.getElementById('btn-place-confirm');
+    this.placeRotateBtn = document.getElementById('btn-place-rotate');
+    this.placeCancelBtn = document.getElementById('btn-place-cancel');
+    this.placeClearBtn = document.getElementById('btn-place-clear');
+    this.tileToolGroupEl = document.getElementById('tile-tool-group');
     this.editBarEl = document.getElementById('edit-bar');
     this.editLabelEl = document.getElementById('edit-label');
     this.editToggleBtn = document.getElementById('btn-edit');
+
+    // Continuous & bulk floor-tile painting state
+    this.tileTool = 'PAINT'; // 'PAINT' | 'RECT' | 'PAN'
+    this.tileQueue = [];
+    this.rectStart = null;
+    this.rectPreview = [];
+    this.isPainting = false;
 
     this._bindUI();
   }
@@ -43,6 +55,16 @@ export class BuildManager {
     document.getElementById('btn-place-confirm').addEventListener('click', () => this.confirmPlacement());
     document.getElementById('btn-place-rotate').addEventListener('click', () => this.rotateGhost());
     document.getElementById('btn-place-cancel').addEventListener('click', () => this.cancelMode());
+    this.placeClearBtn?.addEventListener('click', () => {
+      this.clearTileQueue();
+      this.app.audio.sfxClick();
+    });
+    document.querySelectorAll('#tile-tool-group .tile-tool-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.setTileTool(btn.dataset.tileTool || 'PAINT');
+        this.app.audio.sfxClick();
+      });
+    });
 
     document.getElementById('btn-edit-rotate').addEventListener('click', () => this.rotateSelectedInPlace());
     document.getElementById('btn-edit-move').addEventListener('click', () => this.startMoveSelected());
@@ -252,13 +274,202 @@ export class BuildManager {
       movingUid: movingItem ? movingItem.uid : null,
     };
 
-    this.placeLabelEl.textContent = movingItem ? `Moving: ${def.name}` : `${def.name} ($${def.cost})`;
+    this.tileQueue = [];
+    this.rectStart = null;
+    this.rectPreview = [];
+    this.isPainting = false;
+    if (this.isContinuousFloorMode()) {
+      this.setTileTool('PAINT');
+      this.app.showToast('Drag to paint or fill tiles, tap PLACE to build batch!', 'toast-cyan', 2800);
+    } else {
+      this.tileToolGroupEl?.classList.add('hidden');
+      this.placeClearBtn?.classList.add('hidden');
+      this.placeRotateBtn?.classList.remove('hidden');
+      if (this.placeCancelBtn) this.placeCancelBtn.textContent = '✕ CANCEL';
+      if (this.placeConfirmBtn) this.placeConfirmBtn.textContent = '✓ PLACE';
+    }
+    this.updatePlacementBar();
     this.placeBarEl.classList.remove('hidden');
     this.app.audio.sfxClick();
   }
 
+  isContinuousFloorMode() {
+    return Boolean(this.mode === 'PLACE' && this.ghostItem && this.ghostItem.isFloor && !this.ghostItem.movingUid);
+  }
+
+  setTileTool(tool) {
+    this.tileTool = tool === 'RECT' || tool === 'PAN' ? tool : 'PAINT';
+    this.rectStart = null;
+    this.rectPreview = [];
+    document.querySelectorAll('#tile-tool-group .tile-tool-btn').forEach((btn) => {
+      const active = btn.dataset.tileTool === this.tileTool;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-pressed', String(active));
+    });
+    this.updatePlacementBar();
+  }
+
+  canPlaceFloorAt(tx, ty) {
+    if (tx < 0 || ty < 0 || tx >= CONFIG.GRID_SIZE || ty >= CONFIG.GRID_SIZE) return false;
+    return this.isValidPlacement({ gx: tx, gy: ty, w: 1, h: 1, isFloor: true, movingUid: null });
+  }
+
+  addTileToQueue(tx, ty) {
+    if (!this.isContinuousFloorMode() || !this.canPlaceFloorAt(tx, ty)) return false;
+    if (this.tileQueue.some((t) => t.gx === tx && t.gy === ty)) return false;
+    this.tileQueue.push({ gx: tx, gy: ty });
+    this.ghostItem.gx = tx;
+    this.ghostItem.gy = ty;
+    this.updatePlacementBar();
+    return true;
+  }
+
+  toggleTileInQueue(tx, ty) {
+    if (!this.isContinuousFloorMode()) return false;
+    const existingIdx = this.tileQueue.findIndex((t) => t.gx === tx && t.gy === ty);
+    if (existingIdx !== -1) {
+      this.tileQueue.splice(existingIdx, 1);
+      this.updatePlacementBar();
+      this.app.audio.sfxClick();
+      return true;
+    }
+    if (!this.canPlaceFloorAt(tx, ty)) {
+      this.app.audio.sfxError();
+      return false;
+    }
+    this.tileQueue.push({ gx: tx, gy: ty });
+    this.ghostItem.gx = tx;
+    this.ghostItem.gy = ty;
+    this.updatePlacementBar();
+    this.app.audio.sfxClick();
+    return true;
+  }
+
+  setRectPreview(sx, sy, ex, ey) {
+    if (!this.isContinuousFloorMode()) return;
+    const minX = Math.max(0, Math.min(sx, ex));
+    const maxX = Math.min(CONFIG.GRID_SIZE - 1, Math.max(sx, ex));
+    const minY = Math.max(0, Math.min(sy, ey));
+    const maxY = Math.min(CONFIG.GRID_SIZE - 1, Math.max(sy, ey));
+    const list = [];
+    for (let x = minX; x <= maxX; x++) {
+      for (let y = minY; y <= maxY; y++) {
+        list.push({ gx: x, gy: y, valid: this.canPlaceFloorAt(x, y) });
+      }
+    }
+    this.rectPreview = list;
+    this.ghostItem.gx = Math.max(0, Math.min(CONFIG.GRID_SIZE - 1, ex));
+    this.ghostItem.gy = Math.max(0, Math.min(CONFIG.GRID_SIZE - 1, ey));
+    this.updatePlacementBar();
+  }
+
+  commitRectPreview() {
+    if (!this.rectPreview.length) return 0;
+    let added = 0;
+    for (const cell of this.rectPreview) {
+      if (!cell.valid) continue;
+      if (!this.tileQueue.some((t) => t.gx === cell.gx && t.gy === cell.gy)) {
+        this.tileQueue.push({ gx: cell.gx, gy: cell.gy });
+        added++;
+      }
+    }
+    this.rectPreview = [];
+    this.rectStart = null;
+    if (added > 0) this.app.audio.sfxClick();
+    this.updatePlacementBar();
+    return added;
+  }
+
+  clearTileQueue() {
+    this.tileQueue = [];
+    this.rectStart = null;
+    this.rectPreview = [];
+    this.updatePlacementBar();
+  }
+
+  getQueuedValidTiles() {
+    if (this.tileQueue.length > 0) {
+      return this.tileQueue.filter((t) => this.canPlaceFloorAt(t.gx, t.gy));
+    }
+    if (this.ghostItem && this.canPlaceFloorAt(this.ghostItem.gx, this.ghostItem.gy)) {
+      return [{ gx: this.ghostItem.gx, gy: this.ghostItem.gy }];
+    }
+    return [];
+  }
+
+  _advanceGhostToNextOpenFloor(fromGx, fromGy) {
+    let best = null;
+    let bestDist = Infinity;
+    for (let y = 0; y < CONFIG.GRID_SIZE; y++) {
+      for (let x = 0; x < CONFIG.GRID_SIZE; x++) {
+        if (!this.canPlaceFloorAt(x, y)) continue;
+        const dist = Math.abs(x - fromGx) + Math.abs(y - fromGy);
+        if (dist > 0 && dist < bestDist) {
+          bestDist = dist;
+          best = { gx: x, gy: y };
+        }
+      }
+    }
+    if (best && this.ghostItem) {
+      this.ghostItem.gx = best.gx;
+      this.ghostItem.gy = best.gy;
+    }
+  }
+
+  updatePlacementBar() {
+    if (!this.ghostItem || !this.placeLabelEl) return;
+    if (!this.isContinuousFloorMode()) {
+      this.placeLabelEl.classList.remove('is-over-budget');
+      this.placeLabelEl.textContent = this.ghostItem.movingUid
+        ? `Moving: ${this.ghostItem.name}`
+        : `${this.ghostItem.name} ($${this.ghostItem.cost})`;
+      if (this.placeConfirmBtn) this.placeConfirmBtn.textContent = '✓ PLACE';
+      if (this.placeCancelBtn) this.placeCancelBtn.textContent = '✕ CANCEL';
+      this.tileToolGroupEl?.classList.add('hidden');
+      this.placeClearBtn?.classList.add('hidden');
+      this.placeRotateBtn?.classList.remove('hidden');
+      return;
+    }
+
+    this.tileToolGroupEl?.classList.remove('hidden');
+    if (this.ghostItem.w === 1 && this.ghostItem.h === 1) {
+      this.placeRotateBtn?.classList.add('hidden');
+    } else {
+      this.placeRotateBtn?.classList.remove('hidden');
+    }
+    if (this.placeCancelBtn) this.placeCancelBtn.textContent = 'DONE';
+
+    const previewTiles = this.rectPreview.length > 0
+      ? this.rectPreview.filter((t) => t.valid)
+      : this.getQueuedValidTiles();
+    const count = previewTiles.length;
+    const totalCost = count * this.ghostItem.cost;
+    const maxAffordable = Math.floor(this.app.state.cash / this.ghostItem.cost);
+    const overBudget = count > maxAffordable;
+
+    this.placeClearBtn?.classList.toggle('hidden', this.tileQueue.length === 0);
+    this.placeLabelEl.classList.toggle('is-over-budget', overBudget);
+
+    if (count > 0) {
+      this.placeLabelEl.textContent = overBudget
+        ? `${this.ghostItem.name} ×${count} ($${totalCost.toLocaleString()} — fits ${maxAffordable})`
+        : `${this.ghostItem.name} ×${count} ($${totalCost.toLocaleString()})`;
+    } else {
+      this.placeLabelEl.textContent = `${this.ghostItem.name} ($${this.ghostItem.cost}/tile)`;
+    }
+
+    if (this.placeConfirmBtn) {
+      const placeCount = Math.min(count, maxAffordable);
+      this.placeConfirmBtn.textContent = placeCount > 1 ? `✓ PLACE (${placeCount})` : '✓ PLACE';
+    }
+  }
+
   handleTileTap(tx, ty) {
     if (this.mode === 'PLACE' && this.ghostItem) {
+      if (this.isContinuousFloorMode()) {
+        this.toggleTileInQueue(tx, ty);
+        return true;
+      }
       this.ghostItem.gx = Math.max(0, Math.min(CONFIG.GRID_SIZE - this.ghostItem.w, tx));
       this.ghostItem.gy = Math.max(0, Math.min(CONFIG.GRID_SIZE - this.ghostItem.h, ty));
       this.app.audio.sfxClick();
@@ -396,6 +607,75 @@ export class BuildManager {
 
   confirmPlacement() {
     if (!this.ghostItem) return;
+
+    // Continuous & bulk floor-tile placement (keeps PLACE mode open until DONE)
+    if (this.isContinuousFloorMode()) {
+      const candidates = this.getQueuedValidTiles();
+      if (!candidates.length) {
+        this.app.audio.sfxError();
+        this.app.showToast('Tap or drag empty floor tiles first.', 'toast-error');
+        return;
+      }
+      const maxAffordable = Math.floor(this.app.state.cash / this.ghostItem.cost);
+      if (maxAffordable <= 0) {
+        this.app.audio.sfxError();
+        this.app.showToast('Not enough cash!', 'toast-error');
+        return;
+      }
+      const toPlace = candidates.slice(0, maxAffordable);
+      const totalCost = toPlace.length * this.ghostItem.cost;
+      this.app.state.cash -= totalCost;
+
+      let totalHypeAdded = 0;
+      let sumX = 0;
+      let sumY = 0;
+      const burstStep = Math.max(1, Math.ceil(toPlace.length / 8));
+
+      toPlace.forEach((cell, idx) => {
+        const inst = this.createInstance(this.ghostItem.id, cell.gx, cell.gy, 0);
+        this.app.state.placedItems.push(inst);
+        totalHypeAdded += inst.hype || 0;
+        sumX += inst.gx + 0.5;
+        sumY += inst.gy + 0.5;
+        if (idx % burstStep === 0) {
+          this.app.particles.spawnBurst(inst.gx + 0.5, inst.gy + 0.5, '#39ff14', 8);
+        }
+      });
+
+      const cx = sumX / toPlace.length;
+      const cy = sumY / toPlace.length;
+      const last = toPlace[toPlace.length - 1];
+      this.app.audio.sfxPlace();
+      this.app.particles.spawnFloatingText(
+        cx,
+        cy,
+        toPlace.length > 1 ? `×${toPlace.length} +${totalHypeAdded} HYPE` : `+${totalHypeAdded} HYPE`,
+        '#ff2eb8'
+      );
+
+      if (toPlace.length < candidates.length) {
+        this.app.showToast(
+          `Placed ${toPlace.length} of ${candidates.length} tiles (cash limit).`,
+          'toast-gold',
+          2400
+        );
+      } else if (toPlace.length > 1) {
+        this.app.showToast(`Placed ${toPlace.length} tiles! Keep painting or tap DONE.`, 'toast-green', 2000);
+      }
+
+      this.tileQueue = [];
+      this.rectStart = null;
+      this.rectPreview = [];
+      this._advanceGhostToNextOpenFloor(last.gx, last.gy);
+      this.recomputeStats();
+      this.app.pathfinder.rebuildGrid(this.app.state.placedItems);
+      this.app.missions.checkAll();
+      this.app.updateHud();
+      this.updatePlacementBar();
+      this.app.storage.save();
+      return;
+    }
+
     if (!this.isValidPlacement(this.ghostItem)) {
       this.app.audio.sfxError();
       this.app.showToast('Cannot place here — tile occupied or blocks entrance.', 'toast-error');
@@ -485,6 +765,17 @@ export class BuildManager {
     this.mode = 'NORMAL';
     this.ghostItem = null;
     this.selectedUid = null;
+    this.tileQueue = [];
+    this.rectStart = null;
+    this.rectPreview = [];
+    this.isPainting = false;
+    this.tileTool = 'PAINT';
+    this.tileToolGroupEl?.classList.add('hidden');
+    this.placeClearBtn?.classList.add('hidden');
+    this.placeRotateBtn?.classList.remove('hidden');
+    if (this.placeConfirmBtn) this.placeConfirmBtn.textContent = '✓ PLACE';
+    if (this.placeCancelBtn) this.placeCancelBtn.textContent = '✕ CANCEL';
+    this.placeLabelEl?.classList.remove('is-over-budget');
     this.placeBarEl.classList.add('hidden');
     this.editBarEl.classList.add('hidden');
     this.editToggleBtn.classList.remove('active');

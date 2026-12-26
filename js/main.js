@@ -75,11 +75,13 @@ function initAmbientParticles() {
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
 
+  const isMobile = window.matchMedia('(max-width: 860px), (pointer: coarse)').matches;
+  const particleCount = isMobile ? 10 : 24;
   const colors = ['#FF2E93', '#00F0FF', '#FFA62B'];
   let w = 0;
   let h = 0;
   let rafId = 0;
-  const particles = Array.from({ length: 24 }, () => ({
+  const particles = Array.from({ length: particleCount }, () => ({
     x: Math.random(),
     y: Math.random(),
     r: 1.2 + Math.random() * 2.2,
@@ -89,12 +91,16 @@ function initAmbientParticles() {
     alpha: 0.22 + Math.random() * 0.45,
   }));
 
-  function resize() {
-    w = canvas.width = window.innerWidth;
-    h = canvas.height = window.innerHeight;
+  function resize(force = false) {
+    const nextW = window.innerWidth;
+    const nextH = window.innerHeight;
+    // Skip tiny height-only updates caused by mobile browser address bar collapsing
+    if (!force && nextW === w && Math.abs(nextH - h) < 120) return;
+    w = canvas.width = nextW;
+    h = canvas.height = nextH;
   }
-  resize();
-  window.addEventListener('resize', resize, { passive: true });
+  resize(true);
+  window.addEventListener('resize', () => resize(false), { passive: true });
 
   function tick() {
     if (document.hidden) {

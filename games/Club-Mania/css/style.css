@@ -69,6 +69,7 @@ canvas#game-canvas {
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
+  will-change: transform;
   cursor: grab;
 }
 
@@ -2353,4 +2354,52 @@ textarea#save-json-area {
   #hud-bottom .dock-btn span:not(.badge-dot) {
     font-size: 0.58rem;
   }
+}
+
+/* Mobile GPU optimization: replace heavy backdrop-filter blur on HUD/Dock/Modals */
+@media (max-width: 768px) {
+  #hud-top,
+  #hud-bottom,
+  .floating-action-bar,
+  .drawer,
+  .cm-menu-frame {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    background: rgba(14, 10, 32, 0.9) !important;
+  }
+  .modal-backdrop {
+    background: rgba(5, 3, 12, 0.88);
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+}
+
+/* Multi-tile floor brush controls */
+.tile-tool-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px;
+  border-radius: var(--radius-pill);
+  background: rgba(8, 5, 20, 0.65);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.tile-tool-btn {
+  border-radius: var(--radius-pill);
+  padding: 5px 10px;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  border-color: transparent;
+}
+
+.tile-tool-btn.active {
+  background: rgba(0, 240, 255, 0.2);
+  color: var(--neon-cyan);
+  border-color: rgba(0, 240, 255, 0.55);
+}
+
+#placement-bar .bar-label.is-over-budget {
+  color: var(--neon-gold);
 }

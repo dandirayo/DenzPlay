@@ -90,6 +90,12 @@
   <!-- Floating Placement Action Bar (Build Mode) -->
   <div id="placement-bar" class="floating-action-bar hidden" role="toolbar" aria-label="Placement controls">
     <span id="placement-label" class="bar-label">Placing item</span>
+    <div id="tile-tool-group" class="tile-tool-group hidden" role="group" aria-label="Floor tile brush mode">
+      <button id="btn-tile-paint" class="btn btn-ghost btn-sm tile-tool-btn active" type="button" data-tile-tool="PAINT" aria-pressed="true">PAINT</button>
+      <button id="btn-tile-rect" class="btn btn-ghost btn-sm tile-tool-btn" type="button" data-tile-tool="RECT" aria-pressed="false">AREA</button>
+      <button id="btn-tile-pan" class="btn btn-ghost btn-sm tile-tool-btn" type="button" data-tile-tool="PAN" aria-pressed="false">PAN</button>
+    </div>
+    <button id="btn-place-clear" class="btn btn-ghost btn-sm hidden" type="button">CLEAR</button>
     <button id="btn-place-confirm" class="btn btn-green" type="button">&#10003; PLACE</button>
     <button id="btn-place-rotate" class="btn btn-cyan" type="button">&#8635; ROTATE</button>
     <button id="btn-place-cancel" class="btn btn-danger" type="button">&#10005; CANCEL</button>

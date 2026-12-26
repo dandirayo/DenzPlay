@@ -9,13 +9,22 @@ export class GameEngine {
 
     this.width = window.innerWidth;
     this.height = window.innerHeight;
-    this.dpr = Math.min(window.devicePixelRatio || 1, 2);
+    this.dpr = Math.min(window.devicePixelRatio || 1, 1.75);
+
+    const initialY = -((CONFIG.GRID_SIZE * CONFIG.TILE_H) / 2) + 20;
+    this.currentZoom = CONFIG.CAMERA.defaultZoom;
+    this.targetZoom = CONFIG.CAMERA.defaultZoom;
+    this.currentCamX = 0;
+    this.targetCamX = 0;
+    this.currentCamY = initialY;
+    this.targetCamY = initialY;
 
     this.camera = {
-      x: 0,
-      y: -((CONFIG.GRID_SIZE * CONFIG.TILE_H) / 2) + 20,
-      zoom: CONFIG.CAMERA.defaultZoom,
+      x: this.currentCamX,
+      y: this.currentCamY,
+      zoom: this.currentZoom,
     };
+    this._initializedCamera = false;
     this.userZoomed = false;
 
     this.isPaused = false;
@@ -34,29 +43,67 @@ export class GameEngine {
     this.camStart = { x: 0, y: 0 };
     this.pinchStartDist = null;
     this.pinchStartZoom = 1;
+    this.pinchWorldAnchor = null;
 
     this.venueBackdrops = new Map();
+    this._floorCache = { key: null, canvas: null, ox: 0, oy: 0 };
+    this._bgGradCache = { key: null, grad: null };
 
     this._handleResize();
     this.fitCameraToViewport(true);
+    this._initializedCamera = true;
     this._bindInputs();
   }
 
   _handleResize() {
-    this.width = window.innerWidth;
-    this.height = window.innerHeight;
-    this.dpr = Math.min(window.devicePixelRatio || 1, 2);
-    this.canvas.width = Math.floor(this.width * this.dpr);
-    this.canvas.height = Math.floor(this.height * this.dpr);
+    const nextW = window.innerWidth;
+    const nextH = window.innerHeight;
+    const nextDpr = Math.min(window.devicePixelRatio || 1, 1.75);
+    const targetCanvasW = Math.floor(nextW * nextDpr);
+    const targetCanvasH = Math.floor(nextH * nextDpr);
+
+    // Avoid redundant canvas reallocation if viewport dimensions & DPR did not change
+    if (
+      this.canvas.width === targetCanvasW &&
+      this.canvas.height === targetCanvasH &&
+      this.width === nextW &&
+      this.height === nextH &&
+      this.dpr === nextDpr
+    ) {
+      return;
+    }
+
+    this.width = nextW;
+    this.height = nextH;
+    this.dpr = nextDpr;
+    this.canvas.width = targetCanvasW;
+    this.canvas.height = targetCanvasH;
     this.canvas.style.width = `${this.width}px`;
     this.canvas.style.height = `${this.height}px`;
     this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    this._bgGradCache.key = null;
 
     this.fitCameraToViewport(false);
+    this._clampTargetCamera();
   }
 
-  fitCameraToViewport(force = false) {
-    if (!force && this.userZoomed) return;
+  _getBackdropBounds() {
+    const venue = this.app.venues ? this.app.venues.getActiveVenue() : null;
+    const wb = (venue && venue.worldBackdrop) || { worldW: 2150, anchorU: 0.5, anchorV: 0.56 };
+    const entry = venue ? this.venueBackdrops.get(venue.id) : null;
+    const aspect =
+      entry && entry.ready && entry.img.naturalWidth > 0
+        ? entry.img.naturalHeight / entry.img.naturalWidth
+        : 756 / 1344;
+    const dw = wb.worldW;
+    const dh = dw * aspect;
+    const clubCenter = gridToWorld(CONFIG.GRID_SIZE / 2, CONFIG.GRID_SIZE / 2);
+    const left = clubCenter.x - dw * wb.anchorU;
+    const top = clubCenter.y - dh * wb.anchorV;
+    return { left, right: left + dw, top, bottom: top + dh, dw, dh };
+  }
+
+  _computeFitZoom() {
     const hudTopEl = document.getElementById('hud-top');
     const hudBotEl = document.getElementById('hud-bottom');
     const topH = hudTopEl ? hudTopEl.getBoundingClientRect().height : 60;
@@ -69,19 +116,56 @@ export class GameEngine {
     const clubW = (CONFIG.GRID_SIZE + 3.2) * CONFIG.TILE_W;
     const clubH = (CONFIG.GRID_SIZE + 3.2) * CONFIG.TILE_H + CONFIG.WALL_HEIGHT + 30;
 
-    const fitW = availW / clubW;
-    const fitH = availH / clubH;
-    const targetZoom = Math.min(fitW, fitH);
+    return Math.min(availW / clubW, availH / clubH);
+  }
 
-    const minZ = Math.min(CONFIG.CAMERA.minZoom, 0.36);
+  getMinZoom() {
+    const bounds = this._getBackdropBounds();
+    const coverW = this.width / bounds.dw;
+    const coverH = this.height / bounds.dh;
+    const fitZ = this._computeFitZoom();
+    const dynamicMin =
+      this.width >= this.height
+        ? Math.max(0.38, coverW, coverH)
+        : Math.max(fitZ, Math.min(0.62, coverH * 0.72));
+    return Math.max(0.36, Math.min(CONFIG.CAMERA.maxZoom - 0.15, dynamicMin));
+  }
+
+  _syncCameraObject() {
+    this.camera.x = this.currentCamX;
+    this.camera.y = this.currentCamY;
+    this.camera.zoom = this.currentZoom;
+  }
+
+  fitCameraToViewport(force = false) {
+    if (!force && this.userZoomed) return;
+    const hudTopEl = document.getElementById('hud-top');
+    const hudBotEl = document.getElementById('hud-bottom');
+    const topH = hudTopEl ? hudTopEl.getBoundingClientRect().height : 60;
+    const botH = hudBotEl ? hudBotEl.getBoundingClientRect().height : 72;
+
+    const targetZoom = this._computeFitZoom();
+    const minZ = this.getMinZoom();
     const maxZ = this.width >= 1024 ? 1.05 : 0.98;
-    this.camera.zoom = Math.max(minZ, Math.min(maxZ, targetZoom));
+    const nextZoom = Math.max(minZ, Math.min(maxZ, targetZoom));
 
     // Vertically center the club inside the safe space between #hud-top and #hud-bottom
     const safeCenterOffset = (topH - botH) / 2;
     const isoCenterY = (CONFIG.GRID_SIZE * CONFIG.TILE_H - CONFIG.WALL_HEIGHT * 0.45) / 2;
-    this.camera.x = 0;
-    this.camera.y = -isoCenterY + safeCenterOffset / this.camera.zoom;
+    const nextX = 0;
+    const nextY = -isoCenterY + safeCenterOffset / nextZoom;
+
+    this.targetZoom = nextZoom;
+    this.targetCamX = nextX;
+    this.targetCamY = nextY;
+    this._clampTargetCamera();
+
+    if (!this._initializedCamera) {
+      this.currentZoom = this.targetZoom;
+      this.currentCamX = this.targetCamX;
+      this.currentCamY = this.targetCamY;
+      this._syncCameraObject();
+    }
 
     if (force) {
       this.userZoomed = false;
@@ -105,18 +189,77 @@ export class GameEngine {
     return { gx, gy, tx: Math.floor(gx), ty: Math.floor(gy) };
   }
 
-  zoomBy(delta) {
+  zoomBy(delta, anchorX = this.width / 2, anchorY = this.height / 2) {
     this.userZoomed = true;
-    this.camera.zoom = Math.max(
-      Math.min(CONFIG.CAMERA.minZoom, 0.36),
-      Math.min(CONFIG.CAMERA.maxZoom, this.camera.zoom + delta)
-    );
+    const minZ = this.getMinZoom();
+    const prevZoom = this.targetZoom;
+    const nextZoom = Math.max(minZ, Math.min(CONFIG.CAMERA.maxZoom, prevZoom + delta));
+    if (Math.abs(nextZoom - prevZoom) < 1e-5) return;
+
+    // Keep the focal point (screen center or cursor/midpoint) stationary in world space
+    const worldX = (anchorX - this.width / 2) / prevZoom - this.targetCamX;
+    const worldY = (anchorY - this.height / 2) / prevZoom - this.targetCamY;
+    this.targetZoom = nextZoom;
+    this.targetCamX = (anchorX - this.width / 2) / nextZoom - worldX;
+    this.targetCamY = (anchorY - this.height / 2) / nextZoom - worldY;
+    this._clampTargetCamera();
+  }
+
+  _clampTargetCamera() {
+    const minZ = this.getMinZoom();
+    this.targetZoom = Math.max(minZ, Math.min(CONFIG.CAMERA.maxZoom, this.targetZoom));
+
+    const z = this.targetZoom;
+    const pad = CONFIG.CAMERA.panPadding;
+    const bounds = this._getBackdropBounds();
+    const halfViewW = (this.width / 2) / z;
+    const halfViewH = (this.height / 2) / z;
+
+    let minX = -pad;
+    let maxX = pad;
+    if (bounds.dw * z >= this.width) {
+      const bMinX = -(bounds.right - halfViewW);
+      const bMaxX = -(bounds.left + halfViewW);
+      minX = Math.max(minX, Math.min(bMinX, bMaxX));
+      maxX = Math.min(maxX, Math.max(bMinX, bMaxX));
+    }
+    if (minX > maxX) {
+      const midX = -(bounds.left + bounds.right) / 2;
+      this.targetCamX = midX;
+    } else {
+      this.targetCamX = Math.max(minX, Math.min(maxX, this.targetCamX));
+    }
+
+    let minY = -460;
+    let maxY = 200;
+    if (bounds.dh * z >= this.height) {
+      const bMinY = -(bounds.bottom - halfViewH);
+      const bMaxY = -(bounds.top + halfViewH);
+      minY = Math.max(minY, Math.min(bMinY, bMaxY));
+      maxY = Math.min(maxY, Math.max(bMinY, bMaxY));
+    }
+    if (minY > maxY) {
+      const midY = -(bounds.top + bounds.bottom) / 2;
+      this.targetCamY = midY;
+    } else {
+      this.targetCamY = Math.max(minY, Math.min(maxY, this.targetCamY));
+    }
   }
 
   _clampCamera() {
-    const pad = CONFIG.CAMERA.panPadding;
-    this.camera.x = Math.max(-pad, Math.min(pad, this.camera.x));
-    this.camera.y = Math.max(-460, Math.min(200, this.camera.y));
+    this._clampTargetCamera();
+  }
+
+  _updateCameraLerp(dt) {
+    const factor = 1 - Math.exp(-12 * dt);
+    const dz = this.targetZoom - this.currentZoom;
+    const dx = this.targetCamX - this.currentCamX;
+    const dy = this.targetCamY - this.currentCamY;
+
+    this.currentZoom = Math.abs(dz) < 1e-4 ? this.targetZoom : this.currentZoom + dz * factor;
+    this.currentCamX = Math.abs(dx) < 1e-3 ? this.targetCamX : this.currentCamX + dx * factor;
+    this.currentCamY = Math.abs(dy) < 1e-3 ? this.targetCamY : this.currentCamY + dy * factor;
+    this._syncCameraObject();
   }
 
   _bindInputs() {
@@ -128,8 +271,18 @@ export class GameEngine {
       }, 140);
     });
 
+    // Block native browser pinch-zoom on the game canvas
+    const preventPinchDefault = (e) => {
+      if (e.touches && e.touches.length >= 2) {
+        e.preventDefault();
+      }
+    };
+    this.canvas.addEventListener('touchstart', preventPinchDefault, { passive: false });
+    this.canvas.addEventListener('touchmove', preventPinchDefault, { passive: false });
+
     this.canvas.addEventListener('pointerdown', (e) => {
       if (this.isPaused || this.app.inMainMenu) return;
+      if (e.pointerType === 'touch') e.preventDefault();
       this.canvas.setPointerCapture(e.pointerId);
       this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
@@ -137,14 +290,32 @@ export class GameEngine {
         this.isDragging = false;
         this.hadMultiTouch = false;
         this.dragStart = { x: e.clientX, y: e.clientY };
-        this.camStart = { x: this.camera.x, y: this.camera.y };
+        this.camStart = { x: this.targetCamX, y: this.targetCamY };
         this.pinchStartDist = null;
+        this.pinchWorldAnchor = null;
+
+        const build = this.app.build;
+        if (build.isContinuousFloorMode() && build.tileTool !== 'PAN') {
+          const g = this.screenToGrid(e.clientX, e.clientY);
+          build.isPainting = true;
+          build.rectStart = { tx: g.tx, ty: g.ty };
+        }
       } else if (this.pointers.size === 2) {
         const pts = [...this.pointers.values()];
-        this.pinchStartDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
-        this.pinchStartZoom = this.camera.zoom;
+        const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+        const midX = (pts[0].x + pts[1].x) / 2;
+        const midY = (pts[0].y + pts[1].y) / 2;
+        this.pinchStartDist = Math.max(12, dist);
+        this.pinchStartZoom = this.targetZoom;
+        this.pinchWorldAnchor = {
+          x: (midX - this.width / 2) / this.targetZoom - this.targetCamX,
+          y: (midY - this.height / 2) / this.targetZoom - this.targetCamY,
+        };
         this.isDragging = true;
         this.hadMultiTouch = true;
+        this.app.build.isPainting = false;
+        this.app.build.rectStart = null;
+        this.app.build.rectPreview = [];
       }
     });
 
@@ -154,28 +325,54 @@ export class GameEngine {
         this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       }
 
-      if (this.pointers.size === 2 && this.pinchStartDist) {
+      if (this.pointers.size === 2 && this.pinchStartDist && this.pinchWorldAnchor) {
+        if (e.pointerType === 'touch') e.preventDefault();
         const pts = [...this.pointers.values()];
         const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+        const midX = (pts[0].x + pts[1].x) / 2;
+        const midY = (pts[0].y + pts[1].y) / 2;
         const factor = dist / this.pinchStartDist;
+        const minZ = this.getMinZoom();
+        const nextZoom = Math.max(minZ, Math.min(CONFIG.CAMERA.maxZoom, this.pinchStartZoom * factor));
+
         this.userZoomed = true;
-        this.camera.zoom = Math.max(
-          Math.min(CONFIG.CAMERA.minZoom, 0.36),
-          Math.min(CONFIG.CAMERA.maxZoom, this.pinchStartZoom * factor)
-        );
+        this.targetZoom = nextZoom;
+        // Anchor zoom & simultaneous 2-finger pan directly to the pinch midpoint
+        this.targetCamX = (midX - this.width / 2) / nextZoom - this.pinchWorldAnchor.x;
+        this.targetCamY = (midY - this.height / 2) / nextZoom - this.pinchWorldAnchor.y;
+        this._clampTargetCamera();
         return;
       }
 
       if (this.pointers.size === 1 && this.pointers.has(e.pointerId)) {
         const dx = e.clientX - this.dragStart.x;
         const dy = e.clientY - this.dragStart.y;
-        if (Math.hypot(dx, dy) > 8) {
-          this.isDragging = true;
-        }
-        if (this.isDragging) {
-          this.camera.x = this.camStart.x + dx / this.camera.zoom;
-          this.camera.y = this.camStart.y + dy / this.camera.zoom;
-          this._clampCamera();
+        const build = this.app.build;
+
+        // Multi-tile brush / area drag in floor-tile placement mode
+        if (build.isContinuousFloorMode() && build.tileTool !== 'PAN' && build.isPainting) {
+          if (Math.hypot(dx, dy) > 6) {
+            this.isDragging = true;
+            const g = this.screenToGrid(e.clientX, e.clientY);
+            if (build.tileTool === 'RECT' && build.rectStart) {
+              build.setRectPreview(build.rectStart.tx, build.rectStart.ty, g.tx, g.ty);
+            } else if (build.tileTool === 'PAINT') {
+              if (build.rectStart) {
+                build.addTileToQueue(build.rectStart.tx, build.rectStart.ty);
+                build.rectStart = null;
+              }
+              build.addTileToQueue(g.tx, g.ty);
+            }
+          }
+        } else {
+          if (Math.hypot(dx, dy) > 8) {
+            this.isDragging = true;
+          }
+          if (this.isDragging) {
+            this.targetCamX = this.camStart.x + dx / this.targetZoom;
+            this.targetCamY = this.camStart.y + dy / this.targetZoom;
+            this._clampTargetCamera();
+          }
         }
       }
 
@@ -192,8 +389,17 @@ export class GameEngine {
       const moved = this.isDragging || this.hadMultiTouch;
       const isCancel = e.type === 'pointercancel';
       this.pointers.delete(e.pointerId);
-      if (this.pointers.size < 2) {
+
+      // Smooth 2-finger -> 1-finger transition: immediately re-anchor to the remaining finger
+      if (this.pointers.size === 1) {
+        const rem = [...this.pointers.values()][0];
+        this.dragStart = { x: rem.x, y: rem.y };
+        this.camStart = { x: this.targetCamX, y: this.targetCamY };
         this.pinchStartDist = null;
+        this.pinchWorldAnchor = null;
+      } else if (this.pointers.size < 2) {
+        this.pinchStartDist = null;
+        this.pinchWorldAnchor = null;
       }
 
       if (!isCancel && wasSingle && !moved && !this.isPaused && !this.app.inMainMenu) {
@@ -201,6 +407,16 @@ export class GameEngine {
         this.app.gameplay.handleTap(g.tx, g.ty, g.gx, g.gy, e.clientX, e.clientY);
       }
       if (this.pointers.size === 0) {
+        const build = this.app.build;
+        if (build.isPainting && moved && build.tileTool === 'RECT') {
+          if (!isCancel && !this.hadMultiTouch) {
+            build.commitRectPreview();
+          } else {
+            build.rectPreview = [];
+          }
+        }
+        build.isPainting = false;
+        build.rectStart = null;
         this.isDragging = false;
         this.hadMultiTouch = false;
       }
@@ -212,7 +428,7 @@ export class GameEngine {
     this.canvas.addEventListener('wheel', (e) => {
       if (this.isPaused || this.app.inMainMenu) return;
       e.preventDefault();
-      this.zoomBy(e.deltaY > 0 ? -0.09 : 0.09);
+      this.zoomBy(e.deltaY > 0 ? -0.09 : 0.09, e.clientX, e.clientY);
     }, { passive: false });
   }
 
@@ -221,6 +437,8 @@ export class GameEngine {
     const loop = (now) => {
       const rawDt = Math.min(0.05, Math.max(0.001, (now - this.lastFrame) / 1000));
       this.lastFrame = now;
+
+      this._updateCameraLerp(rawDt);
 
       if (!this.isPaused) {
         this.time += rawDt;
@@ -260,11 +478,16 @@ export class GameEngine {
       isRaveRush: this.app.events.isActive('rave_rush') || this.app.events.isViralActive(),
     };
 
-    // Background gradient (base sky/void behind world-space district art)
-    const bgGrad = ctx.createLinearGradient(0, 0, 0, this.height);
-    bgGrad.addColorStop(0, pal.bgTop || CONFIG.COLORS.bgTop);
-    bgGrad.addColorStop(1, pal.bgBottom || CONFIG.COLORS.bgBottom);
-    ctx.fillStyle = bgGrad;
+    // Background gradient (cached per venue & viewport height)
+    const bgKey = `${renderState.venueId}:${this.height}`;
+    if (this._bgGradCache.key !== bgKey) {
+      const bgGrad = ctx.createLinearGradient(0, 0, 0, this.height);
+      bgGrad.addColorStop(0, pal.bgTop || CONFIG.COLORS.bgTop);
+      bgGrad.addColorStop(1, pal.bgBottom || CONFIG.COLORS.bgBottom);
+      this._bgGradCache = { key: bgKey, grad: bgGrad };
+    }
+    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    ctx.fillStyle = this._bgGradCache.grad;
     ctx.fillRect(0, 0, this.width, this.height);
 
     ctx.save();
@@ -314,8 +537,51 @@ export class GameEngine {
     let entry = this.venueBackdrops.get(venue.id);
     if (!entry) {
       const img = new Image();
-      entry = { img, ready: false };
-      img.onload = () => { entry.ready = true; };
+      entry = { img, ready: false, bakedCanvas: null };
+      img.onload = () => {
+        entry.ready = true;
+        // Pre-bake image + edge fade gradients once to avoid 4 gradient allocations every frame
+        if (typeof document !== 'undefined' && img.naturalWidth > 0) {
+          const bw = img.naturalWidth;
+          const bh = img.naturalHeight;
+          const off = document.createElement('canvas');
+          off.width = bw;
+          off.height = bh;
+          const octx = off.getContext('2d');
+          if (octx) {
+            octx.drawImage(img, 0, 0, bw, bh);
+            const wb = venue.worldBackdrop || { worldW: 2150 };
+            const edge = Math.round((70 / wb.worldW) * bw);
+            const fadeColor = pal.bgBottom || CONFIG.COLORS.bgBottom || '#05030a';
+
+            const topFade = octx.createLinearGradient(0, 0, 0, edge);
+            topFade.addColorStop(0, fadeColor);
+            topFade.addColorStop(1, 'rgba(5, 3, 10, 0)');
+            octx.fillStyle = topFade;
+            octx.fillRect(0, 0, bw, edge);
+
+            const botFade = octx.createLinearGradient(0, bh - edge, 0, bh);
+            botFade.addColorStop(0, 'rgba(5, 3, 10, 0)');
+            botFade.addColorStop(1, fadeColor);
+            octx.fillStyle = botFade;
+            octx.fillRect(0, bh - edge, bw, edge);
+
+            const leftFade = octx.createLinearGradient(0, 0, edge, 0);
+            leftFade.addColorStop(0, fadeColor);
+            leftFade.addColorStop(1, 'rgba(5, 3, 10, 0)');
+            octx.fillStyle = leftFade;
+            octx.fillRect(0, 0, edge, bh);
+
+            const rightFade = octx.createLinearGradient(bw - edge, 0, bw, 0);
+            rightFade.addColorStop(0, 'rgba(5, 3, 10, 0)');
+            rightFade.addColorStop(1, fadeColor);
+            octx.fillStyle = rightFade;
+            octx.fillRect(bw - edge, 0, edge, bh);
+
+            entry.bakedCanvas = off;
+          }
+        }
+      };
       img.src = venue.backdropUrl;
       this.venueBackdrops.set(venue.id, entry);
     }
@@ -334,36 +600,7 @@ export class GameEngine {
     const dx = clubCenter.x - dw * wb.anchorU;
     const dy = clubCenter.y - dh * wb.anchorV;
 
-    ctx.save();
-    ctx.drawImage(img, dx, dy, dw, dh);
-
-    // Soft edge fade into sky/void only at the outermost image borders (when zoomed far out)
-    const fadeColor = pal.bgBottom || CONFIG.COLORS.bgBottom || '#05030a';
-    const edge = 70;
-    const topFade = ctx.createLinearGradient(0, dy, 0, dy + edge);
-    topFade.addColorStop(0, fadeColor);
-    topFade.addColorStop(1, 'rgba(5, 3, 10, 0)');
-    ctx.fillStyle = topFade;
-    ctx.fillRect(dx - 2, dy - 2, dw + 4, edge + 2);
-
-    const botFade = ctx.createLinearGradient(0, dy + dh - edge, 0, dy + dh);
-    botFade.addColorStop(0, 'rgba(5, 3, 10, 0)');
-    botFade.addColorStop(1, fadeColor);
-    ctx.fillStyle = botFade;
-    ctx.fillRect(dx - 2, dy + dh - edge, dw + 4, edge + 2);
-
-    const leftFade = ctx.createLinearGradient(dx, 0, dx + edge, 0);
-    leftFade.addColorStop(0, fadeColor);
-    leftFade.addColorStop(1, 'rgba(5, 3, 10, 0)');
-    ctx.fillStyle = leftFade;
-    ctx.fillRect(dx - 2, dy - 2, edge + 2, dh + 4);
-
-    const rightFade = ctx.createLinearGradient(dx + dw - edge, 0, dx + dw, 0);
-    rightFade.addColorStop(0, 'rgba(5, 3, 10, 0)');
-    rightFade.addColorStop(1, fadeColor);
-    ctx.fillStyle = rightFade;
-    ctx.fillRect(dx + dw - edge, dy - 2, edge + 2, dh + 4);
-    ctx.restore();
+    ctx.drawImage(entry.bakedCanvas || img, dx, dy, dw, dh);
   }
 
   _renderClubExterior(ctx, state) {
@@ -691,19 +928,60 @@ export class GameEngine {
     ctx.restore();
   }
 
-  _renderFloor(ctx, state) {
+  _getStaticFloorCanvas(venueId, pal) {
+    const floorA = pal.floorA || CONFIG.COLORS.floorA;
+    const floorB = pal.floorB || CONFIG.COLORS.floorB;
+    const key = `${venueId}:${floorA}:${floorB}`;
+    if (this._floorCache.key === key && this._floorCache.canvas) {
+      return this._floorCache;
+    }
+    if (typeof document === 'undefined') return null;
+
     const N = CONFIG.GRID_SIZE;
-    const pal = state.venuePalette || CONFIG.COLORS;
+    const pad = 4;
+    const w = N * CONFIG.TILE_W + pad * 2;
+    const h = N * CONFIG.TILE_H + pad * 2;
+    const ox = (N * CONFIG.TILE_W) / 2 + pad;
+    const oy = pad;
+
+    const off = document.createElement('canvas');
+    off.width = w;
+    off.height = h;
+    const octx = off.getContext('2d');
+    if (!octx) return null;
+
+    octx.translate(ox, oy);
     for (let gx = 0; gx < N; gx++) {
       for (let gy = 0; gy < N; gy++) {
         const p = gridToWorld(gx, gy);
-        const fill = (gx + gy) % 2 === 0 ? (pal.floorA || CONFIG.COLORS.floorA) : (pal.floorB || CONFIG.COLORS.floorB);
-        SpriteRenderer.drawIsoDiamond(ctx, p.x, p.y, 1, 1, fill, CONFIG.COLORS.floorGridLine, 0.8);
+        const fill = (gx + gy) % 2 === 0 ? floorA : floorB;
+        SpriteRenderer.drawIsoDiamond(octx, p.x, p.y, 1, 1, fill, CONFIG.COLORS.floorGridLine, 0.8);
       }
     }
-
     const mat = gridToWorld(CONFIG.ENTRANCE_TILE.gx, CONFIG.ENTRANCE_TILE.gy);
-    SpriteRenderer.drawIsoDiamond(ctx, mat.x, mat.y, 1, 1, 'rgba(0, 240, 255, 0.14)', 'rgba(0, 240, 255, 0.55)', 1.5);
+    SpriteRenderer.drawIsoDiamond(octx, mat.x, mat.y, 1, 1, 'rgba(0, 240, 255, 0.14)', 'rgba(0, 240, 255, 0.55)', 1.5);
+
+    this._floorCache = { key, canvas: off, ox, oy };
+    return this._floorCache;
+  }
+
+  _renderFloor(ctx, state) {
+    const N = CONFIG.GRID_SIZE;
+    const pal = state.venuePalette || CONFIG.COLORS;
+    const cachedFloor = this._getStaticFloorCanvas(state.venueId || 'peron_senja', pal);
+    if (cachedFloor && cachedFloor.canvas) {
+      ctx.drawImage(cachedFloor.canvas, -cachedFloor.ox, -cachedFloor.oy);
+    } else {
+      for (let gx = 0; gx < N; gx++) {
+        for (let gy = 0; gy < N; gy++) {
+          const p = gridToWorld(gx, gy);
+          const fill = (gx + gy) % 2 === 0 ? (pal.floorA || CONFIG.COLORS.floorA) : (pal.floorB || CONFIG.COLORS.floorB);
+          SpriteRenderer.drawIsoDiamond(ctx, p.x, p.y, 1, 1, fill, CONFIG.COLORS.floorGridLine, 0.8);
+        }
+      }
+      const mat = gridToWorld(CONFIG.ENTRANCE_TILE.gx, CONFIG.ENTRANCE_TILE.gy);
+      SpriteRenderer.drawIsoDiamond(ctx, mat.x, mat.y, 1, 1, 'rgba(0, 240, 255, 0.14)', 'rgba(0, 240, 255, 0.55)', 1.5);
+    }
 
     for (const item of this.app.state.placedItems) {
       if (item.isFloor) {
@@ -731,6 +1009,40 @@ export class GameEngine {
     const build = this.app.build;
 
     if (build.mode === 'PLACE' && build.ghostItem) {
+      if (build.isContinuousFloorMode()) {
+        const maxAff = Math.floor(this.app.state.cash / build.ghostItem.cost);
+        const queuedKeys = new Set(build.tileQueue.map((t) => `${t.gx},${t.gy}`));
+        const previewCells = [];
+
+        let validIdx = 0;
+        for (const t of build.tileQueue) {
+          const valid = build.canPlaceFloorAt(t.gx, t.gy);
+          const affordable = valid && validIdx < maxAff;
+          if (valid) validIdx++;
+          previewCells.push({ gx: t.gx, gy: t.gy, valid, affordable });
+        }
+        for (const r of build.rectPreview) {
+          if (queuedKeys.has(`${r.gx},${r.gy}`)) continue;
+          const affordable = r.valid && validIdx < maxAff;
+          if (r.valid) validIdx++;
+          previewCells.push({ gx: r.gx, gy: r.gy, valid: r.valid, affordable });
+        }
+
+        if (previewCells.length > 0) {
+          for (const cell of previewCells) {
+            const p = gridToWorld(cell.gx, cell.gy);
+            const fill = !cell.valid
+              ? 'rgba(255, 51, 85, 0.30)'
+              : cell.affordable
+                ? 'rgba(57, 255, 20, 0.30)'
+                : 'rgba(255, 196, 46, 0.30)';
+            const stroke = !cell.valid ? '#ff3355' : cell.affordable ? '#39ff14' : '#ffc42e';
+            SpriteRenderer.drawIsoDiamond(ctx, p.x, p.y, 1, 1, fill, stroke, 2);
+          }
+          return;
+        }
+      }
+
       const g = build.ghostItem;
       const valid = build.isValidPlacement(g);
       const p = gridToWorld(g.gx, g.gy);
@@ -809,10 +1121,15 @@ export class GameEngine {
     }
 
     if (this.app.build.mode === 'PLACE' && this.app.build.ghostItem) {
-      ctx.save();
-      ctx.globalAlpha = 0.72;
-      SpriteRenderer.drawFurniture(ctx, this.app.build.ghostItem, state);
-      ctx.restore();
+      const hasMultiPreview =
+        this.app.build.isContinuousFloorMode() &&
+        (this.app.build.tileQueue.length > 0 || this.app.build.rectPreview.length > 0);
+      if (!hasMultiPreview) {
+        ctx.save();
+        ctx.globalAlpha = 0.72;
+        SpriteRenderer.drawFurniture(ctx, this.app.build.ghostItem, state);
+        ctx.restore();
+      }
     }
   }
 }
