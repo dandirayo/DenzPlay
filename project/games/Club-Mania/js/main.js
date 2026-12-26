@@ -1,0 +1,1104 @@
+import { CONFIG } from './config.js';
+import { STAFF_CATALOG } from './catalog.js';
+import { generateShopThumbnails, SpriteRenderer, ExternalSpriteLoader } from './assets.js';
+import { ClubAudioEngine } from './audio.js';
+import { GameEngine } from './engine.js';
+import { Pathfinder } from './pathfinding.js';
+import { ParticleSystem } from './particles.js';
+import { BuildManager } from './buildMode.js';
+import { CrowdManager } from './ai.js';
+import { GameplayManager } from './gameplay.js';
+import { ProgressionManager, xpNeededForLevel } from './progression.js';
+import { MissionManager } from './missions.js';
+import { EventManager } from './events.js';
+import { SaveManager } from './storage.js';
+import { WardrobeManager, getDefaultAvatar } from './wardrobe.js';
+import { NightModeManager } from './nightMode.js';
+import { OrderPipeline, IncidentManager } from './socialSystem.js';
+import { DJManager, getDefaultDjState } from './djSystem.js';
+import { DanceManager, getDefaultDanceState } from './danceSystem.js';
+import { VenueManager, getDefaultVenueState } from './venueSystem.js';
+import { APP_VERSION, CHANGELOG } from './version.js';
+import { MenuBackdropRenderer } from './menuBackdrop.js';
+
+class NightclubApp {
+  constructor() {
+    this.inMainMenu = true;
+    this.newClubArmed = false;
+    this.newClubTimer = null;
+
+    this.state = this._createDefaultState();
+    this.audio = new ClubAudioEngine();
+    this.pathfinder = new Pathfinder(CONFIG.GRID_SIZE);
+    this.particles = new ParticleSystem();
+    this.storage = new SaveManager(this);
+    this.wardrobe = new WardrobeManager(this);
+    this.build = new BuildManager(this);
+    this.crowd = new CrowdManager(this);
+    this.gameplay = new GameplayManager(this);
+    this.progression = new ProgressionManager(this);
+    this.missions = new MissionManager(this);
+    this.events = new EventManager(this);
+    this.nightMode = new NightModeManager(this);
+    this.orders = new OrderPipeline();
+    this.incidents = new IncidentManager(this);
+    this.dj = new DJManager(this);
+    this.dance = new DanceManager(this);
+    this.venues = new VenueManager(this);
+    this.engine = new GameEngine(document.getElementById('game-canvas'), this);
+
+    this.beatNoteCooldown = 0;
+    this.payrollTimer = 0;
+    this.dayReportOpen = false;
+    this.resetArmed = false;
+    this.resetTimer = null;
+    this.activeStatsTab = 'reviews';
+    this.activePatchTab = 'changelog';
+    this.menuSelectedIndex = 0;
+    this.menuBackdrop = new MenuBackdropRenderer();
+
+    // Generate uniform 2:1 isometric shop thumbnails via offscreen canvas & init optional external PNG sprites
+    generateShopThumbnails();
+    ExternalSpriteLoader.init();
+
+    this._initClubData(true);
+    this._syncVersionBadges();
+    this._bindUI();
+    this._bindBeatParticles();
+    this._refreshMainMenu();
+    this.menuBackdrop.start();
+    this.updateHud();
+    this.missions.checkAll();
+    this.engine.start();
+  }
+
+  _syncVersionBadges() {
+    const topEl = document.getElementById('menu-version-top-text');
+    if (topEl) topEl.textContent = `VERSION ${APP_VERSION.full} • LIVE BUILD`;
+    const botEl = document.getElementById('menu-version-bottom');
+    if (botEl) botEl.textContent = `Version ${APP_VERSION.full} • ${APP_VERSION.channel}`;
+    const setEl = document.getElementById('settings-version-info');
+    if (setEl) setEl.textContent = `Build: ${APP_VERSION.full} (${APP_VERSION.codename})`;
+    const pnPill = document.getElementById('patch-notes-ver-pill');
+    if (pnPill) pnPill.textContent = APP_VERSION.full;
+  }
+
+  _createDefaultState() {
+    return {
+      cash: CONFIG.STARTING_CASH,
+      totalEarned: 0,
+      level: CONFIG.STARTING_LEVEL,
+      xp: 0,
+      rating: 1.0,
+      currentGenre: 'house',
+      placedItems: [],
+      avatar: getDefaultAvatar(),
+      staffCounts: { bartender: 0, waiter: 0, bouncer: 0, promoter: 0, cleaner: 0 },
+      regularMemories: {},
+      artistRelations: {},
+      dj: getDefaultDjState(),
+      dance: getDefaultDanceState(),
+      venues: getDefaultVenueState(),
+      dayNumber: 1,
+      dayTime: 0,
+      dailyLedger: { grossIncome: 0, staffWages: 0, djFees: 0 },
+      missionProgress: {},
+      claimedMissions: [],
+      famousBoard: [],
+      reviews: [
+        {
+          author: 'Nara',
+          isArtist: false,
+          stars: 4,
+          quote: 'Snapped a selfie by the neon floor! The bass hits hard here.',
+          avatar: { skin: '#e8b99c', hair: '#ff2eb8', hairStyle: 'bob', outfit: '#00f0ff' },
+          timestamp: Date.now() - 60000,
+        },
+        {
+          author: 'Bayu',
+          isArtist: false,
+          stars: 5,
+          quote: 'Great lounge vibes after work. Drinks came out super fast!',
+          avatar: { skin: '#d19874', hair: '#1b141a', hairStyle: 'spiky', outfit: '#7c3aed' },
+          timestamp: Date.now() - 30000,
+        },
+      ],
+      stats: {
+        drinksServed: 0,
+        mealsServed: 0,
+        vipsServed: 0,
+        celebritiesServed: 0,
+        viralCount: 0,
+        troublemakersEjected: 0,
+        hypeDropsUsed: 0,
+        genreSwitches: 0,
+        peakPatrons: 0,
+      },
+    };
+  }
+
+  _initClubData(useSaved = true) {
+    const saved = useSaved ? this.storage.load() : null;
+    this.state = this._createDefaultState();
+
+    // Reset transient session timers cleanly (P1)
+    if (this.gameplay) {
+      this.gameplay.hypeDropTimer = 0;
+      this.gameplay.hypeDropCooldown = 0;
+    }
+    if (this.events) this.events.reset();
+    if (this.particles) this.particles.clear();
+    if (this.crowd) this.crowd.reset();
+    if (this.build) this.build.cancelMode();
+
+    // P0-1: Hydrate saved club whenever a valid save exists (even if placedItems is intentionally empty!)
+    if (saved && Array.isArray(saved.placedItems)) {
+      this.state.cash = typeof saved.cash === 'number' ? saved.cash : CONFIG.STARTING_CASH;
+      this.state.totalEarned = typeof saved.totalEarned === 'number' ? saved.totalEarned : 0;
+      this.state.level = typeof saved.level === 'number' ? saved.level : 1;
+      this.state.xp = typeof saved.xp === 'number' ? saved.xp : 0;
+      this.state.rating = typeof saved.rating === 'number' ? saved.rating : 1.0;
+      this.state.currentGenre = CONFIG.GENRES[saved.currentGenre] ? saved.currentGenre : 'house';
+      this.state.staffCounts = {
+        bartender: saved.staffCounts?.bartender || 0,
+        waiter: saved.staffCounts?.waiter || 0,
+        bouncer: saved.staffCounts?.bouncer || 0,
+        promoter: saved.staffCounts?.promoter || 0,
+        cleaner: saved.staffCounts?.cleaner || 0,
+      };
+      if (saved.regularMemories && typeof saved.regularMemories === 'object') this.state.regularMemories = saved.regularMemories;
+      if (saved.artistRelations && typeof saved.artistRelations === 'object') this.state.artistRelations = saved.artistRelations;
+      if (saved.dj && typeof saved.dj === 'object') {
+        const mergedDj = { ...getDefaultDjState(), ...saved.dj, skills: { ...getDefaultDjState().skills, ...(saved.dj.skills || {}) } };
+        if (mergedDj.activeDjId && !mergedDj.shiftRemaining) mergedDj.shiftRemaining = 180;
+        this.state.dj = mergedDj;
+      }
+      if (saved.dance && typeof saved.dance === 'object') {
+        this.state.dance = { ...getDefaultDanceState(), ...saved.dance };
+      }
+      if (saved.venues && typeof saved.venues === 'object') {
+        this.state.venues = {
+          activeVenueId: saved.venues.activeVenueId || 'peron_senja',
+          unlockedVenueIds: Array.isArray(saved.venues.unlockedVenueIds) ? [...new Set(['peron_senja', ...saved.venues.unlockedVenueIds])] : ['peron_senja'],
+        };
+      }
+      this.state.dayNumber = typeof saved.dayNumber === 'number' && saved.dayNumber >= 1 ? saved.dayNumber : 1;
+      this.state.dayTime = typeof saved.dayTime === 'number' && saved.dayTime >= 0 ? saved.dayTime : 0;
+      if (saved.dailyLedger && typeof saved.dailyLedger === 'object') {
+        this.state.dailyLedger = {
+          grossIncome: saved.dailyLedger.grossIncome || 0,
+          staffWages: saved.dailyLedger.staffWages || 0,
+          djFees: saved.dailyLedger.djFees || 0,
+        };
+      }
+      this.state.missionProgress = saved.missionProgress || {};
+      this.state.claimedMissions = Array.isArray(saved.claimedMissions) ? saved.claimedMissions : [];
+      this.state.stats = { ...this.state.stats, ...(saved.stats || {}) };
+      if (Array.isArray(saved.famousBoard)) this.state.famousBoard = saved.famousBoard;
+      if (Array.isArray(saved.reviews) && saved.reviews.length > 0) this.state.reviews = saved.reviews;
+      this.state.nightMode = saved.nightMode || null;
+
+      // Backward-compatible avatar hydration
+      const defAv = getDefaultAvatar();
+      const sAv = saved.avatar || {};
+      this.state.avatar = {
+        skin: sAv.skin || defAv.skin,
+        hairStyle: sAv.hairStyle || defAv.hairStyle,
+        hairColor: sAv.hairColor || defAv.hairColor,
+        outfit: sAv.outfit || defAv.outfit,
+        accessory: sAv.accessory || defAv.accessory,
+        unlockedWardrobe: Array.isArray(sAv.unlockedWardrobe)
+          ? [...new Set([...defAv.unlockedWardrobe, ...sAv.unlockedWardrobe])]
+          : [...defAv.unlockedWardrobe],
+      };
+
+      // Backward-compatible 4-way rotation + Single DJ Booth migration (dj_booth_pro -> Lv 4, refund duplicates)
+      const hydrated = saved.placedItems
+        .map((i) => {
+          const rot = typeof i.rotation === 'number' ? i.rotation : (i.rotated ? 1 : 0);
+          const upLv = typeof i.upgradeLevel === 'number' ? i.upgradeLevel : (i.id === 'dj_booth_pro' ? 4 : 1);
+          return this.build.createInstance(i.id, i.gx, i.gy, rot, i.uid, upLv);
+        })
+        .filter(Boolean);
+
+      let keptDj = null;
+      const deduped = [];
+      for (const item of hydrated) {
+        if (item.isUniqueDjBooth) {
+          if (!keptDj) {
+            keptDj = item;
+            deduped.push(item);
+          } else if ((item.upgradeLevel || 1) > (keptDj.upgradeLevel || 1)) {
+            this.state.cash += 600;
+            const idx = deduped.indexOf(keptDj);
+            if (idx !== -1) deduped.splice(idx, 1);
+            keptDj = item;
+            deduped.push(item);
+          } else {
+            this.state.cash += 600;
+          }
+        } else {
+          deduped.push(item);
+        }
+      }
+      this.state.placedItems = deduped;
+
+      this.audio.setGenre(this.state.currentGenre);
+      this.audio.setMuted(Boolean(saved.muted));
+    } else {
+      const starter = [
+        ['dj_booth_basic', 5, 1, 0],
+        ['bar_classic', 9, 2, 0],
+        ['dance_tile', 5, 4, 0],
+        ['dance_tile', 6, 4, 0],
+        ['dance_tile', 5, 5, 0],
+        ['dance_tile', 6, 5, 0],
+        ['speaker_stack', 4, 1, 0],
+        ['speaker_stack', 7, 1, 0],
+        ['sofa_lounge', 8, 7, 0],
+      ];
+      this.state.placedItems = starter.map(([id, gx, gy, rot]) => this.build.createInstance(id, gx, gy, rot));
+      this.audio.setGenre('house');
+    }
+
+    this.crowd.patrons = [];
+    this.build.recomputeStats();
+    this.pathfinder.rebuildGrid(this.state.placedItems);
+    this.crowd.initOwner();
+    this.crowd.syncStaffFromState();
+  }
+
+  _refreshMainMenu() {
+    const summary = this.storage.getSaveSummary();
+    const contBtn = document.getElementById('btn-menu-continue');
+    const metaEl = document.getElementById('menu-continue-meta');
+    const venueName = this.venues ? this.venues.getActiveVenue().name : 'Peron Senja';
+    if (summary) {
+      contBtn.classList.remove('hidden');
+      metaEl.textContent = `LV ${summary.level} • $${Math.floor(summary.cash).toLocaleString()} • ${venueName}`;
+    } else {
+      contBtn.classList.add('hidden');
+    }
+    const pauseTitle = document.getElementById('pause-title');
+    if (pauseTitle) pauseTitle.textContent = venueName ? `CLUB MANIA • ${venueName.toUpperCase()}` : 'CLUB MANIA';
+    this._setMenuSelection(0);
+  }
+
+  _getVisibleMenuItems() {
+    return [...document.querySelectorAll('#main-menu-overlay .cm-menu-item')].filter(
+      (el) => !el.classList.contains('hidden')
+    );
+  }
+
+  _setMenuSelection(index) {
+    const items = this._getVisibleMenuItems();
+    if (!items.length) return;
+    const clamped = ((index % items.length) + items.length) % items.length;
+    this.menuSelectedIndex = clamped;
+    items.forEach((el, i) => {
+      el.classList.toggle('is-selected', i === clamped);
+    });
+  }
+
+  _hasOpenModalOverMenu() {
+    return [...document.querySelectorAll('.modal-backdrop')].some(
+      (m) => !m.classList.contains('hidden')
+    );
+  }
+
+  _enterClub() {
+    this.inMainMenu = false;
+    this.setPaused(false);
+    this.menuBackdrop.stop();
+    document.getElementById('main-menu-overlay').classList.add('hidden');
+    this.audio.init();
+    this.audio.setPaused(false);
+    this.audio.sfxHypeDrop();
+    this.engine.fitCameraToViewport(true);
+    this.updateHud();
+    this.showToast('Doors are open! Tap floor tiles to walk your Owner Avatar.', 'toast-green', 3400);
+  }
+
+  _openPatchNotesModal() {
+    const modal = document.getElementById('modal-patch-notes');
+    if (!modal) return;
+    this._renderPatchNotesModal();
+    modal.classList.remove('hidden');
+    this.audio.sfxClick();
+  }
+
+  _renderPatchNotesModal() {
+    const body = document.getElementById('patch-notes-body');
+    if (!body) return;
+    body.innerHTML = '';
+
+    if (this.activePatchTab === 'changelog') {
+      const wrap = document.createElement('div');
+      wrap.className = 'stack-list';
+      for (const entry of CHANGELOG) {
+        const card = document.createElement('div');
+        card.className = 'patch-card';
+        card.innerHTML = `
+          <div class="patch-card-head">
+            <span class="patch-ver">${entry.version} &mdash; ${entry.title}</span>
+            <span class="patch-date">${entry.date}</span>
+          </div>
+          <ul class="patch-list">${entry.highlights.map((h) => `<li>${h}</li>`).join('')}</ul>
+        `;
+        wrap.appendChild(card);
+      }
+      body.appendChild(wrap);
+      return;
+    }
+
+    // Club Reviews & Famous Board preview from saved state
+    const reviews = this.state.reviews || [];
+    const famous = this.state.famousBoard || [];
+    const summaryStrip = document.createElement('div');
+    summaryStrip.className = 'stats-strip';
+    summaryStrip.innerHTML = `
+      <span>Club Rating: <strong>★ ${(this.state.rating || 1).toFixed(1)}</strong></span>
+      <span>Famous Stars: <strong>${famous.length}</strong></span>
+      <span>Guest Reviews: <strong>${reviews.length}</strong></span>
+    `;
+    body.appendChild(summaryStrip);
+
+    const list = document.createElement('div');
+    list.className = 'stack-list';
+    if (!reviews.length) {
+      list.innerHTML = '<p class="modal-hint">No club reviews yet — open your doors and host guests!</p>';
+    } else {
+      for (const rev of reviews.slice(0, 8)) {
+        const card = document.createElement('div');
+        card.className = `list-card${rev.isArtist ? ' ready' : ''}`;
+        card.innerHTML = `
+          <div class="list-card-info">
+            <div class="list-card-title">${rev.author} <span class="review-stars">${'★'.repeat(rev.stars || 5)}</span></div>
+            <div class="list-card-sub">&ldquo;${rev.quote}&rdquo;</div>
+          </div>
+        `;
+        list.appendChild(card);
+      }
+    }
+    body.appendChild(list);
+  }
+
+  setPaused(paused) {
+    this.engine.isPaused = Boolean(paused);
+    this.audio.setPaused(this.engine.isPaused);
+    document.getElementById('pause-overlay').classList.toggle('hidden', !this.engine.isPaused);
+  }
+
+  _bindBeatParticles() {
+    this.audio.onBeat(() => {
+      if (this.engine.isPaused || this.beatNoteCooldown > 0) return;
+      this.beatNoteCooldown = 0.25;
+      const genreColor = (CONFIG.GENRES[this.state.currentGenre] || CONFIG.GENRES.house).color;
+      for (const item of this.state.placedItems) {
+        if (item.id === 'dj_booth_basic' || item.id === 'dj_booth_pro' || item.id === 'speaker_stack') {
+          if (Math.random() < 0.65) {
+            this.particles.spawnBeatNote(item.gx + item.w / 2, item.gy + item.h / 2, genreColor);
+          }
+        }
+      }
+    });
+  }
+
+  _bindUI() {
+    // Main Menu buttons
+    document.getElementById('btn-menu-continue').addEventListener('click', () => {
+      this._initClubData(true);
+      this._enterClub();
+      if (this.state.nightMode && this.state.nightMode.active) {
+        this.nightMode.restoreFromSave(this.state.nightMode);
+      }
+    });
+
+    document.getElementById('btn-menu-night')?.addEventListener('click', () => {
+      this._initClubData(this.storage.hasSave());
+      this._enterClub();
+      this.nightMode.openPrep();
+    });
+
+    // Dynamic #hud-top height tracking via ResizeObserver (Phase 5.1 §3)
+    const hudTop = document.getElementById('hud-top');
+    if (hudTop && typeof ResizeObserver !== 'undefined') {
+      const ro = new ResizeObserver((entries) => {
+        for (const entry of entries) {
+          const h = Math.ceil(entry.target.getBoundingClientRect().height);
+          document.documentElement.style.setProperty('--hud-top-actual', `${h}px`);
+        }
+      });
+      ro.observe(hudTop);
+    }
+
+    // Prevent timer/audio bursts when tab is hidden
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden && !this.inMainMenu && !this.engine.isPaused) {
+        this.setPaused(true);
+      }
+    });
+
+    const newClubBtn = document.getElementById('btn-menu-new');
+    const newClubLabel = newClubBtn.querySelector('.cm-item-label') || newClubBtn;
+    newClubBtn.addEventListener('click', () => {
+      if (this.storage.hasSave() && !this.newClubArmed) {
+        this.newClubArmed = true;
+        newClubLabel.textContent = 'CONFIRM NEW CLUB? (OVERWRITES SAVE)';
+        this.newClubTimer = setTimeout(() => {
+          this.newClubArmed = false;
+          newClubLabel.textContent = 'NEW GAME';
+        }, 4000);
+        return;
+      }
+      clearTimeout(this.newClubTimer);
+      this.newClubArmed = false;
+      newClubLabel.textContent = 'NEW GAME';
+      this.storage.clear();
+      this._initClubData(false);
+      this.storage.save(true);
+      this._enterClub();
+    });
+
+    document.getElementById('btn-menu-wardrobe')?.addEventListener('click', () => {
+      this.wardrobe.open();
+    });
+
+    document.getElementById('btn-menu-multiplayer')?.addEventListener('click', () => {
+      this.audio.sfxClick();
+      this.showToast('Multiplayer & Async Friends coming in v2.0!', 'toast-gold', 3000);
+    });
+
+    document.getElementById('btn-menu-settings').addEventListener('click', () => {
+      document.getElementById('modal-settings').classList.remove('hidden');
+      this.audio.sfxClick();
+    });
+
+    document.getElementById('btn-menu-reviews')?.addEventListener('click', () => {
+      this._openPatchNotesModal();
+    });
+
+    document.querySelectorAll('#patch-notes-tabs .tab-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.activePatchTab = btn.dataset.ptab;
+        document.querySelectorAll('#patch-notes-tabs .tab-btn').forEach((b) => {
+          const active = b === btn;
+          b.classList.toggle('active', active);
+          b.setAttribute('aria-selected', String(active));
+        });
+        this._renderPatchNotesModal();
+        this.audio.sfxClick();
+      });
+    });
+
+    // Hover / Focus sync for Main Menu [ ▸ ] selector brackets
+    document.querySelectorAll('#main-menu-overlay .cm-menu-item').forEach((item) => {
+      const syncSelect = () => {
+        const visible = this._getVisibleMenuItems();
+        const idx = visible.indexOf(item);
+        if (idx !== -1) this._setMenuSelection(idx);
+      };
+      item.addEventListener('pointerenter', syncSelect);
+      item.addEventListener('focus', syncSelect);
+    });
+
+    // Full Keyboard Navigation for Main Menu (↑/↓ Navigate, Enter Select, Esc Back)
+    window.addEventListener('keydown', (e) => {
+      if (!this.inMainMenu) return;
+      if (this._hasOpenModalOverMenu()) {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          this.closeAllOverlays();
+          this.audio.sfxClick();
+        }
+        return;
+      }
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        this._setMenuSelection(this.menuSelectedIndex + 1);
+        this.audio.sfxClick();
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        this._setMenuSelection(this.menuSelectedIndex - 1);
+        this.audio.sfxClick();
+      } else if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        const items = this._getVisibleMenuItems();
+        const active = items[this.menuSelectedIndex];
+        if (active) active.click();
+      }
+    });
+
+    // Pause button & Pause Menu
+    document.getElementById('btn-pause').addEventListener('click', () => {
+      if (this.inMainMenu) return;
+      this.closeAllOverlays();
+      this.setPaused(!this.engine.isPaused);
+    });
+
+    document.getElementById('btn-pause-resume').addEventListener('click', () => {
+      this.setPaused(false);
+    });
+
+    document.getElementById('btn-pause-save').addEventListener('click', () => {
+      this.storage.save(false);
+    });
+
+    document.getElementById('btn-pause-wardrobe').addEventListener('click', () => {
+      document.getElementById('pause-overlay').classList.add('hidden');
+      this.wardrobe.open();
+    });
+
+    document.getElementById('btn-pause-settings').addEventListener('click', () => {
+      document.getElementById('pause-overlay').classList.add('hidden');
+      document.getElementById('modal-settings').classList.remove('hidden');
+    });
+
+    document.getElementById('btn-pause-menu').addEventListener('click', () => {
+      this.storage.save(true);
+      this.setPaused(false);
+      this.audio.setPaused(true);
+      this.closeAllOverlays();
+      this.build.cancelMode();
+      this.inMainMenu = true;
+      this._refreshMainMenu();
+      document.getElementById('main-menu-overlay').classList.remove('hidden');
+      this.menuBackdrop.start();
+    });
+
+    // Top controls
+    const muteBtn = document.getElementById('btn-mute');
+    muteBtn.classList.toggle('is-muted', this.audio.muted);
+    muteBtn.addEventListener('click', () => {
+      this.audio.init();
+      const muted = this.audio.toggleMute();
+      muteBtn.classList.toggle('is-muted', muted);
+      this.storage.save();
+    });
+    document.getElementById('btn-zoom-in').addEventListener('click', () => this.engine.zoomBy(0.15));
+    document.getElementById('btn-zoom-out').addEventListener('click', () => this.engine.zoomBy(-0.15));
+    document.getElementById('btn-center-view')?.addEventListener('click', () => {
+      this.engine.fitCameraToViewport(true);
+      this.audio.sfxClick();
+    });
+    document.getElementById('btn-settings').addEventListener('click', () => {
+      const open = document.getElementById('modal-settings').classList.contains('hidden');
+      this.closeAllOverlays();
+      if (open) {
+        document.getElementById('modal-settings').classList.remove('hidden');
+        this.audio.sfxClick();
+      }
+    });
+
+    // Club Statistics & Active Boosts pill click
+    const statsPill = document.getElementById('btn-stats-pill');
+    if (statsPill) {
+      const openStats = () => {
+        if (this.inMainMenu) return;
+        this.closeAllOverlays();
+        this.renderStatsModal();
+        document.getElementById('modal-stats')?.classList.remove('hidden');
+        this.audio.sfxClick();
+      };
+      statsPill.addEventListener('click', openStats);
+      statsPill.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openStats(); }
+      });
+    }
+
+    document.querySelectorAll('#stats-tabs .tab-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.activeStatsTab = btn.dataset.stab;
+        document.querySelectorAll('#stats-tabs .tab-btn').forEach((b) => {
+          const active = b === btn;
+          b.classList.toggle('active', active);
+          b.setAttribute('aria-selected', String(active));
+        });
+        this.renderStatsModal();
+        this.audio.sfxClick();
+      });
+    });
+
+    // Day Report Next Day button
+    document.getElementById('btn-day-next')?.addEventListener('click', () => {
+      document.getElementById('modal-day-summary')?.classList.add('hidden');
+      this.dayReportOpen = false;
+      this.state.dayNumber += 1;
+      this.state.dayTime = 0;
+      this.state.dailyLedger = { grossIncome: 0, staffWages: 0, djFees: 0 };
+      this.setPaused(false);
+      this.updateHud();
+      this.storage.save(true);
+      this.showToast(`Day ${this.state.dayNumber} started! Keep the crowd hyped!`, 'toast-cyan', 2600);
+    });
+
+    // Dance Collection & Battle buttons (Phase 9)
+    document.getElementById('btn-follow-dance')?.addEventListener('click', () => {
+      document.getElementById('modal-dance')?.classList.add('hidden');
+      this.dance.startFollowMyDance();
+    });
+    document.getElementById('btn-start-battle')?.addEventListener('click', () => {
+      this.gameplay.openDanceBattle();
+    });
+    document.querySelectorAll('.battle-pad').forEach((pad) => {
+      pad.addEventListener('click', () => {
+        const res = this.dance.submitBattleTap(Number(pad.dataset.zone));
+        if (!res) return;
+        if (res.finished) {
+          document.getElementById('modal-dance-battle')?.classList.add('hidden');
+        } else {
+          this.gameplay._highlightBattlePad(res.expected, res.step, res.score);
+        }
+      });
+    });
+
+    // Bottom dock
+    document.getElementById('btn-shop').addEventListener('click', () => this.build.toggleShop());
+    document.getElementById('btn-edit').addEventListener('click', () => this.build.toggleEditMode());
+    document.getElementById('btn-dj').addEventListener('click', () => this.gameplay.openDjModal());
+    document.getElementById('btn-wardrobe').addEventListener('click', () => this.wardrobe.open());
+    document.getElementById('btn-staff').addEventListener('click', () => this.gameplay.openStaffModal());
+    document.getElementById('btn-venues')?.addEventListener('click', () => this.gameplay.openVenuesModal());
+    document.getElementById('btn-goals').addEventListener('click', () => {
+      this.closeAllOverlays();
+      this.missions.render();
+      document.getElementById('modal-goals').classList.remove('hidden');
+      this.audio.sfxClick();
+    });
+
+    // Close buttons & backdrop light dismiss
+    document.querySelectorAll('[data-close]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.getElementById(btn.dataset.close)?.classList.add('hidden');
+        if (this.engine.isPaused && !this.inMainMenu) {
+          document.getElementById('pause-overlay').classList.remove('hidden');
+        }
+        this.audio.sfxClick();
+      });
+    });
+
+    document.querySelectorAll('.modal-backdrop').forEach((backdrop) => {
+      if (backdrop.id === 'pause-overlay') return;
+      backdrop.addEventListener('click', (e) => {
+        if (e.target === backdrop) {
+          backdrop.classList.add('hidden');
+          if (this.engine.isPaused && !this.inMainMenu) {
+            document.getElementById('pause-overlay').classList.remove('hidden');
+          }
+        }
+      });
+    });
+
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        if (this.engine.isPaused && !this.inMainMenu) {
+          this.setPaused(false);
+          return;
+        }
+        this.closeAllOverlays();
+        if (this.build.mode !== 'NORMAL') this.build.cancelMode();
+      }
+    });
+
+    // Settings actions
+    document.getElementById('btn-save-now').addEventListener('click', () => {
+      if (this.inMainMenu) {
+        this.showToast('Enter your club first before saving.', 'toast-gold', 2400);
+        return;
+      }
+      this.storage.save(false);
+    });
+
+    const fpsBtn = document.getElementById('btn-toggle-fps');
+    fpsBtn.addEventListener('click', () => {
+      this.engine.showFps = !this.engine.showFps;
+      this.engine.fpsEl.classList.toggle('hidden', !this.engine.showFps);
+      fpsBtn.textContent = `FPS: ${this.engine.showFps ? 'ON' : 'OFF'}`;
+    });
+
+    const jsonArea = document.getElementById('save-json-area');
+    document.getElementById('btn-export-save').addEventListener('click', async () => {
+      const json = this.storage.exportJson();
+      jsonArea.value = json;
+      try {
+        await navigator.clipboard.writeText(json);
+        this.showToast('Save JSON copied to clipboard.', 'toast-green', 2200);
+      } catch {
+        this.showToast('Save JSON generated — copy it from the box.', 'toast-cyan', 2600);
+      }
+    });
+
+    document.getElementById('btn-import-save').addEventListener('click', () => {
+      try {
+        this.storage.importJson(jsonArea.value.trim());
+        this.showToast('Save imported! Reloading club...', 'toast-green', 1500);
+        setTimeout(() => window.location.reload(), 600);
+      } catch {
+        this.audio.sfxError();
+        this.showToast('Invalid save JSON — check and try again.', 'toast-error');
+      }
+    });
+
+    const resetBtn = document.getElementById('btn-reset-club');
+    resetBtn.addEventListener('click', () => {
+      if (!this.resetArmed) {
+        this.resetArmed = true;
+        resetBtn.textContent = 'CONFIRM RESET?';
+        this.resetTimer = setTimeout(() => {
+          this.resetArmed = false;
+          resetBtn.textContent = 'RESET CLUB';
+        }, 4000);
+        return;
+      }
+      clearTimeout(this.resetTimer);
+      this.storage.clear();
+      window.location.reload();
+    });
+  }
+
+  recordNpcReview(p) {
+    const names = ['Nara', 'Bayu', 'Sela', 'Reno', 'Kiki', 'Milo', 'Tessa', 'Dika', 'Lina', 'Vino'];
+    const name = names[Math.floor(Math.random() * names.length)];
+    const stars = p.happiness >= 85 ? 5 : p.happiness >= 65 ? 4 : p.happiness >= 45 ? 3 : 2;
+    const goodQuotes = [
+      'Dance combo on the LED floor was unreal! Took a selfie with my crew.',
+      'Love the plush seats and music transitions tonight!',
+      'Best late-night spot in town. Already sharing this photo!',
+      'Cocktails and dining service hit the spot!',
+    ];
+    const midQuotes = [
+      'Nice lighting and music, though the floor got a little wild.',
+      'Pretty solid club! Would come back with friends.',
+    ];
+    const quote = stars >= 4
+      ? goodQuotes[Math.floor(Math.random() * goodQuotes.length)]
+      : midQuotes[Math.floor(Math.random() * midQuotes.length)];
+
+    this.state.reviews.unshift({
+      author: name,
+      isArtist: false,
+      stars,
+      quote,
+      avatar: { skin: p.skin, hair: p.hair, hairStyle: p.hairStyle, outfit: p.outfit },
+      timestamp: Date.now(),
+    });
+    if (this.state.reviews.length > 20) this.state.reviews.length = 20;
+  }
+
+  recordCelebrityVisit(p) {
+    const stars = p.isMillion ? 5 : (this.state.rating >= 3.0 ? 5 : 4);
+    const quote = p.isMillion
+      ? `INSANE night! Dropped a story to my ${p.followerLabel} fans — this club is legendary!`
+      : `Loved the VIP service here! Shoutout to my ${p.followerLabel} followers!`;
+    const entry = {
+      name: p.celebName || 'VIP Star',
+      followerLabel: p.followerLabel || '100K',
+      followers: p.followers || 100000,
+      isMillion: Boolean(p.isMillion),
+      stars,
+      quote,
+      avatar: { skin: p.skin, hair: p.hair, hairStyle: p.hairStyle, outfit: p.outfit },
+      timestamp: Date.now(),
+    };
+    this.state.famousBoard.unshift(entry);
+    if (this.state.famousBoard.length > 20) this.state.famousBoard.length = 20;
+
+    this.state.reviews.unshift({
+      author: entry.name,
+      followerLabel: entry.followerLabel,
+      isArtist: true,
+      isMillion: entry.isMillion,
+      stars,
+      quote,
+      avatar: entry.avatar,
+      timestamp: entry.timestamp,
+    });
+    if (this.state.reviews.length > 20) this.state.reviews.length = 20;
+    this.storage.save(true);
+  }
+
+  renderStatsModal() {
+    const body = document.getElementById('stats-modal-body');
+    if (!body) return;
+    const s = this.state;
+    const st = s.stats || {};
+    const pill = document.getElementById('stats-rating-pill');
+    if (pill) pill.textContent = `★ ${s.rating.toFixed(1)}`;
+
+    body.innerHTML = '';
+
+    if (this.activeStatsTab === 'reviews') {
+      const list = document.createElement('div');
+      list.className = 'stack-list';
+      const reviews = s.reviews || [];
+      if (reviews.length === 0) {
+        list.innerHTML = `<p class="modal-hint">No guest reviews yet — keep serving guests and Celebrities!</p>`;
+      }
+      for (const rev of reviews) {
+        const card = document.createElement('div');
+        card.className = `review-card${rev.isMillion ? ' is-million' : rev.isArtist ? ' is-artist' : ''}`;
+
+        const polaroid = document.createElement('div');
+        polaroid.className = 'selfie-polaroid';
+        const c = document.createElement('canvas');
+        c.width = 72;
+        c.height = 72;
+        SpriteRenderer.renderSelfiePortrait(c, rev.avatar || {}, Boolean(rev.isArtist));
+        polaroid.appendChild(c);
+
+        const starStr = '★'.repeat(rev.stars || 4) + '☆'.repeat(5 - (rev.stars || 4));
+        const badges = [];
+        if (rev.isMillion) badges.push(`<span class="tag-rare">ULTRA RARE ${rev.followerLabel}</span>`);
+        else if (rev.isArtist) badges.push(`<span class="tag-artist">ARTIST ★ ${rev.followerLabel}</span>`);
+
+        const meta = document.createElement('div');
+        meta.className = 'review-meta';
+        meta.innerHTML = `
+          <div class="review-head">
+            <span class="review-author">${rev.author}</span>
+            <span class="review-stars">${starStr}</span>
+            ${badges.join('')}
+          </div>
+          <p class="review-text">"${rev.quote}"</p>
+        `;
+
+        card.appendChild(polaroid);
+        card.appendChild(meta);
+        list.appendChild(card);
+      }
+      body.appendChild(list);
+      return;
+    }
+
+    if (this.activeStatsTab === 'famous') {
+      const list = document.createElement('div');
+      list.className = 'stack-list';
+      const board = s.famousBoard || [];
+      if (board.length === 0) {
+        list.innerHTML = `<p class="modal-hint">No Celebrities on your Famous Board yet! Reach Hype 40+ &amp; place a VIP Booth, then tap Celebrities when they visit. (1M+ Mega Stars are ultra rare at 3.5+ Stars!)</p>`;
+      }
+      for (const star of board) {
+        const card = document.createElement('div');
+        card.className = `review-card${star.isMillion ? ' is-million' : ' is-artist'}`;
+        const polaroid = document.createElement('div');
+        polaroid.className = 'selfie-polaroid';
+        const c = document.createElement('canvas');
+        c.width = 72;
+        c.height = 72;
+        SpriteRenderer.renderSelfiePortrait(c, star.avatar || {}, true);
+        polaroid.appendChild(c);
+
+        const starStr = '★'.repeat(star.stars || 5);
+        const meta = document.createElement('div');
+        meta.className = 'review-meta';
+        meta.innerHTML = `
+          <div class="review-head">
+            <span class="review-author">${star.name}</span>
+            <span class="review-stars">${starStr}</span>
+            <span class="${star.isMillion ? 'tag-rare' : 'tag-artist'}">${star.isMillion ? 'MEGA ' : ''}${star.followerLabel} Followers</span>
+          </div>
+          <p class="review-text">"${star.quote}"</p>
+        `;
+        card.appendChild(polaroid);
+        card.appendChild(meta);
+        list.appendChild(card);
+      }
+      body.appendChild(list);
+      return;
+    }
+
+    // Stats & Boosts tab
+    const viralActive = this.events.isViralActive();
+    const viralBonus = this.events.getViralHypeBonus();
+    const viralSec = Math.max(0, Math.ceil(this.events.viralTimer || 0));
+    const activeEvent = this.events.activeEvent;
+    const hypeDrop = this.gameplay.isHypeDropActive();
+    const outfit = this.wardrobe.getActiveOutfit();
+
+    body.innerHTML = `
+      <div class="recap-grid">
+        <div class="recap-stat"><span>Total Revenue</span><strong>$${Math.floor(s.totalEarned).toLocaleString()}</strong></div>
+        <div class="recap-stat"><span>Total Hype</span><strong>${this.build.totalHype} (Base ${this.build.baseHype}${viralBonus ? ` + ${viralBonus} Viral` : ''})</strong></div>
+        <div class="recap-stat"><span>Drinks Served</span><strong>${st.drinksServed || 0}</strong></div>
+        <div class="recap-stat"><span>Meals Served</span><strong>${st.mealsServed || 0}</strong></div>
+        <div class="recap-stat"><span>Celebrities Served</span><strong>${st.celebritiesServed || 0}</strong></div>
+        <div class="recap-stat"><span>Viral Boosts Triggered</span><strong>${st.viralCount || 0}</strong></div>
+        <div class="recap-stat"><span>Troublemakers Ejected</span><strong>${st.troublemakersEjected || 0}</strong></div>
+        <div class="recap-stat"><span>Peak Patrons</span><strong>${st.peakPatrons || 0} / ${this.build.totalCapacity}</strong></div>
+      </div>
+      <div class="stats-strip">
+        <span>Viral Boost: <strong>${viralActive ? `ACTIVE (+${viralBonus} Hype, 2.5x Spawn, ${viralSec}s)` : 'Inactive (Tap a Celebrity!)'}</strong></span>
+        <span>Club Event: <strong>${activeEvent ? `${activeEvent.title} (${Math.ceil(this.events.timeRemaining)}s)` : 'None'}</strong></span>
+        <span>DJ Hype Drop: <strong>${hypeDrop ? `ACTIVE (${Math.ceil(this.gameplay.hypeDropTimer)}s)` : 'Ready / Cooldown'}</strong></span>
+        <span>Outfit Perk: <strong>${outfit.name} (${outfit.perkLabel})</strong></span>
+        <span>Variety Bonus: <strong>${this.build.hasVarietyBonus ? '+15% Hype ACTIVE' : 'Need DJ + Bar + Sofa + 4 Tiles'}</strong></span>
+      </div>
+      <div class="stats-strip">
+        <span>Bartenders: <strong>${s.staffCounts.bartender || 0}/6</strong></span>
+        <span>Waiters: <strong>${s.staffCounts.waiter || 0}/6</strong></span>
+        <span>Bouncers: <strong>${s.staffCounts.bouncer || 0}/5</strong></span>
+        <span>Promoters: <strong>${s.staffCounts.promoter || 0}/5</strong></span>
+      </div>
+    `;
+  }
+
+  closeAllOverlays() {
+    this.wardrobe?.stopPreviewLoop();
+    document.getElementById('drawer-shop').classList.add('hidden');
+    document.querySelectorAll('.modal-backdrop').forEach((m) => {
+      if (m.id !== 'pause-overlay') m.classList.add('hidden');
+    });
+  }
+
+  getTotalHourlyPayroll() {
+    let total = 0;
+    for (const def of STAFF_CATALOG) {
+      total += (this.state.staffCounts[def.id] || 0) * (def.hourlyWage || 0);
+    }
+    return total;
+  }
+
+  recordExpense(amount, bucket = 'staffWages') {
+    if (!this.state.dailyLedger) this.state.dailyLedger = { grossIncome: 0, staffWages: 0, djFees: 0 };
+    this.state.dailyLedger[bucket] = (this.state.dailyLedger[bucket] || 0) + amount;
+  }
+
+  _processHourlyPayroll() {
+    const due = this.getTotalHourlyPayroll();
+    if (due <= 0) return;
+    const paid = Math.min(this.state.cash, due);
+    this.state.cash = Math.max(0, this.state.cash - paid);
+    this.recordExpense(paid, 'staffWages');
+    this.updateHud();
+    if (paid < due) {
+      this.showToast(`Low funds for staff payroll ($${paid}/$${due} paid). Serve guests or fire extra staff!`, 'toast-error', 3200);
+    } else {
+      this.showToast(`Hourly Staff Payroll: -$${paid.toLocaleString()}`, 'toast-gold', 2200);
+    }
+  }
+
+  _openDaySummary() {
+    if (this.dayReportOpen) return;
+    this.dayReportOpen = true;
+    const led = this.state.dailyLedger || { grossIncome: 0, staffWages: 0, djFees: 0 };
+    const net = Math.round(led.grossIncome - led.staffWages - led.djFees);
+    const titleEl = document.getElementById('day-summary-title');
+    const bodyEl = document.getElementById('day-summary-body');
+    const nextBtn = document.getElementById('btn-day-next');
+    if (titleEl) titleEl.textContent = `Night Report — Day ${this.state.dayNumber} Complete!`;
+    if (nextBtn) nextBtn.textContent = `START DAY ${this.state.dayNumber + 1}`;
+    if (bodyEl) {
+      bodyEl.innerHTML = `
+        <div class="recap-grid">
+          <div class="recap-stat"><span>Pendapatan Kotor</span><strong>+$${Math.round(led.grossIncome).toLocaleString()}</strong></div>
+          <div class="recap-stat"><span>Gaji Staff (Per Jam)</span><strong style="color:#ff3355">-$${Math.round(led.staffWages).toLocaleString()}</strong></div>
+          <div class="recap-stat"><span>Sewa Pro DJ</span><strong style="color:#ff3355">-$${Math.round(led.djFees).toLocaleString()}</strong></div>
+          <div class="recap-stat"><span>Laba Bersih Tadi Malam</span><strong style="color:${net >= 0 ? '#39ff14' : '#ff3355'}">${net >= 0 ? '+' : ''}$${net.toLocaleString()}</strong></div>
+        </div>
+        <div class="stats-strip">
+          <span>Saldo Sekarang: <strong>$${Math.floor(this.state.cash).toLocaleString()}</strong></span>
+          <span>Rating Klub: <strong>★ ${this.state.rating.toFixed(1)}</strong></span>
+          <span>Total Hype: <strong>${this.build.totalHype}</strong></span>
+        </div>
+      `;
+    }
+    this.closeAllOverlays();
+    this.engine.isPaused = true;
+    document.getElementById('modal-day-summary')?.classList.remove('hidden');
+    this.storage.save(true);
+  }
+
+  addCash(amount, trackEarned = true) {
+    const incomeMult = (trackEarned && amount > 0 && this.wardrobe)
+      ? this.wardrobe.getIncomeBonusMultiplier()
+      : 1;
+    const finalAmt = Math.round(amount * incomeMult);
+    this.state.cash += finalAmt;
+    if (trackEarned && finalAmt > 0) {
+      this.state.totalEarned += finalAmt;
+      if (!this.state.dailyLedger) this.state.dailyLedger = { grossIncome: 0, staffWages: 0, djFees: 0 };
+      this.state.dailyLedger.grossIncome += finalAmt;
+    }
+    this.updateHud();
+  }
+
+  showToast(message, variant = '', duration = 2600) {
+    const container = document.getElementById('toast-container');
+    if (!container) return;
+    const toast = document.createElement('div');
+    toast.className = `toast ${variant}`.trim();
+    toast.textContent = message;
+    container.appendChild(toast);
+
+    while (container.children.length > 3) {
+      container.removeChild(container.firstChild);
+    }
+
+    setTimeout(() => {
+      toast.classList.add('toast-out');
+      setTimeout(() => toast.remove(), 220);
+    }, duration);
+  }
+
+  updateHud() {
+    const needed = xpNeededForLevel(this.state.level);
+    const pct = Math.min(100, Math.round((this.state.xp / needed) * 100));
+
+    document.getElementById('club-rating').textContent = `★ ${this.state.rating.toFixed(1)}`;
+    const titleEl = document.querySelector('.club-title');
+    if (titleEl && this.venues) {
+      titleEl.textContent = this.venues.getActiveVenue().name.toUpperCase();
+    }
+    document.getElementById('stat-cash').textContent = `$${Math.floor(this.state.cash).toLocaleString()}`;
+    document.getElementById('stat-level').textContent = `LV ${this.state.level}`;
+    document.getElementById('xp-bar-fill').style.width = `${pct}%`;
+    document.getElementById('xp-text').textContent = `${this.state.xp} / ${needed} XP`;
+    document.getElementById('stat-hype').textContent = `${this.build.totalHype}`;
+    document.getElementById('stat-patrons').textContent = `${this.crowd.patrons.length} / ${this.build.totalCapacity}`;
+    const dayEl = document.getElementById('stat-day');
+    if (dayEl) {
+      const frac = Math.min(1, (this.state.dayTime || 0) / (CONFIG.DAY_DURATION_SEC || 180));
+      const totalMins = Math.floor(frac * 7 * 60); // 21:00 -> 04:00 (7 hours)
+      const hr = (21 + Math.floor(totalMins / 60)) % 24;
+      const mn = totalMins % 60;
+      dayEl.textContent = `DAY ${this.state.dayNumber || 1} • ${String(hr).padStart(2, '0')}:${String(mn).padStart(2, '0')}`;
+    }
+  }
+
+  update(dt) {
+    if (this.beatNoteCooldown > 0) this.beatNoteCooldown -= dt;
+    this.audio.update(dt);
+    // While on Main Menu, only animate subtle background lights/beats without mutating economy
+    if (this.inMainMenu) return;
+
+    this.crowd.update(dt);
+    this.gameplay.update(dt);
+    this.events.update(dt);
+    this.incidents.update(dt);
+    this.dj.update(dt);
+    this.dance.update(dt);
+    this.nightMode.update(dt);
+    this.progression.update(dt);
+    this.particles.update(dt);
+    this.storage.update(dt);
+
+    // Sandbox Day Cycle (21:00 -> 04:00) & Hourly Staff Payroll (every 45s)
+    if (!this.nightMode.isActive() && !this.dayReportOpen) {
+      this.payrollTimer += dt;
+      if (this.payrollTimer >= (CONFIG.PAYROLL_INTERVAL_SEC || 45)) {
+        this.payrollTimer -= (CONFIG.PAYROLL_INTERVAL_SEC || 45);
+        this._processHourlyPayroll();
+      }
+      this.state.dayTime = (this.state.dayTime || 0) + dt;
+      if (this.state.dayTime >= (CONFIG.DAY_DURATION_SEC || 180)) {
+        this._openDaySummary();
+      } else {
+        this.updateHud();
+      }
+    }
+  }
+}
+
+window.addEventListener('DOMContentLoaded', () => {
+  window.nightclubApp = new NightclubApp();
+});

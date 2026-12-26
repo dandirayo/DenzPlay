@@ -1,18 +1,22 @@
 # DenzGames
 
-DenzGames adalah monorepo dan launcher Windows untuk lima game Unity karya Dandi Prayogatama. Launcher membaca katalog dari JSON, memeriksa prasyarat Windows, mengekstrak build yang masih berupa ZIP, lalu menjalankan game dari satu antarmuka.
+DenzGames adalah monorepo dan launcher Windows untuk koleksi game karya Dandi Prayogatama. Launcher membaca katalog dari JSON, memeriksa prasyarat bila diperlukan, lalu menjalankan game dari satu antarmuka.
 
-## Game
+## Game Aktif
 
-| Game | Engine | Build Windows | Lokasi source |
+| Game | Engine | Jalankan | Lokasi source |
 |---|---|---|---|
-| Tower Defense | Unity 2018.3.3 | ZIP, diekstrak launcher saat pertama dimainkan | `games/Tower-Defense` |
-| Survival Shooter | Unity 2018.3.3f1 | Siap dimainkan | `games/Survival-Shooter` |
-| PONG | Unity 2018.3.3f1 | Siap dimainkan | `games/PONG` |
-| Endless Runner | Unity 2018.3.3f1 (Windows), 2019.4.41f2 (source) | Siap dimainkan (Lari Cahaya) | `games/Endless-Runner` |
-| Angry Birds Game | Unity 2018.3.3f1 | Siap dimainkan | `games/AngryBirdsGame` |
+| Club Mania | HTML5 / Canvas 2D | Browser (`index.html`) | `games/Club-Mania` |
 
-Setiap folder game diimpor dengan `git subtree`, sehingga riwayat repository asal tetap tersedia di monorepo ini.
+## Arsip Game Unity (Legacy)
+
+Lima game Unity sebelumnya telah diarsipkan dalam format ZIP di folder `archive/` pada root repository:
+
+- `archive/Tower-Defense.zip`
+- `archive/PONG.zip`
+- `archive/Endless-Runner.zip`
+- `archive/AngryBirdsGame.zip`
+- `archive/Survival-Shooter.zip`
 
 ## Menjalankan launcher
 
