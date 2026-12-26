@@ -20,6 +20,7 @@ import { DanceManager, getDefaultDanceState } from './danceSystem.js';
 import { VenueManager, getDefaultVenueState } from './venueSystem.js';
 import { APP_VERSION, CHANGELOG } from './version.js';
 import { MenuBackdropRenderer } from './menuBackdrop.js';
+import { DenzPlaySaveManager, launchMicroConfetti } from '../../../shared/denzplay-bridge.js';
 
 class NightclubApp {
   constructor() {
@@ -554,6 +555,40 @@ class NightclubApp {
       document.getElementById('modal-settings').classList.remove('hidden');
     });
 
+    const handleExitToDenzPlay = () => {
+      if (!this.inMainMenu) {
+        this.storage.save(true);
+      }
+      this.showToast('Saving... → Returning to DenzPlay', 'toast-cyan', 1600);
+      const summary = DenzPlaySaveManager.getSummary('club-mania');
+      setTimeout(() => {
+        DenzPlaySaveManager.requestExitToPortal('club-mania', summary, '../../index.html#arcade-floor');
+      }, 240);
+    };
+
+    document.getElementById('btn-pause-exit-denzplay')?.addEventListener('click', handleExitToDenzPlay);
+    document.getElementById('btn-exit-denzplay')?.addEventListener('click', handleExitToDenzPlay);
+    document.getElementById('btn-hud-save')?.addEventListener('click', () => {
+      if (this.inMainMenu) {
+        this.showToast('Enter your club first before saving.', 'toast-gold', 2200);
+        return;
+      }
+      this.audio.sfxClick();
+      this.storage.save(false);
+    });
+
+    // Save automatically on tab hide / window close when active in club
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden && !this.inMainMenu) {
+        this.storage.save(true);
+      }
+    });
+    window.addEventListener('beforeunload', () => {
+      if (!this.inMainMenu) {
+        this.storage.save(true);
+      }
+    });
+
     document.getElementById('btn-pause-menu').addEventListener('click', () => {
       this.storage.save(true);
       this.setPaused(false);
@@ -1023,6 +1058,13 @@ class NightclubApp {
   }
 
   showToast(message, variant = '', duration = 2600) {
+    if (
+      typeof message === 'string' &&
+      (message.startsWith('LEVEL UP!') || message.startsWith('Mission Complete:'))
+    ) {
+      launchMicroConfetti({ count: 28 });
+      if (!this.inMainMenu) this.storage.save(true);
+    }
     const container = document.getElementById('toast-container');
     if (!container) return;
     const toast = document.createElement('div');

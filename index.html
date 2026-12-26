@@ -40,18 +40,21 @@
 
         <nav class="nav-links" aria-label="Primary navigation">
           <a href="#home">Home</a>
+          <a href="#player-progress">Progress</a>
           <a href="#arcade-floor">Games</a>
+          <a href="#news">News</a>
           <a href="#about">About</a>
           <a href="#roadmap">Roadmap</a>
           <a href="#contact">Contact</a>
         </nav>
 
         <div class="header-actions">
-          <button type="button" id="sfx-toggle" class="sfx-btn" aria-pressed="false" aria-label="Toggle arcade sound effects">
+          <button type="button" id="sfx-toggle" class="sfx-btn denz-interactive" aria-pressed="false" aria-label="Toggle arcade sound effects">
             <span id="sfx-icon" aria-hidden="true">🔇</span>
             <span class="sfx-label">SFX Off</span>
           </button>
-          <button type="button" class="btn btn-neon btn-sm" data-play-featured>
+          <div id="auth-nav-slot" class="auth-nav-slot"></div>
+          <button type="button" class="btn btn-neon btn-sm denz-interactive" data-play-featured>
             Play Club Mania
           </button>
         </div>
@@ -188,6 +191,19 @@
         </div>
       </section>
 
+      <!-- Player Progress Hub -->
+      <section id="player-progress" class="section progress-section" aria-labelledby="progress-heading">
+        <div class="container">
+          <div class="section-header">
+            <div>
+              <p class="section-kicker">Player Profile &amp; Sync</p>
+              <h2 id="progress-heading" class="section-title">Player Progress Hub</h2>
+            </div>
+          </div>
+          <div id="player-progress-slot"></div>
+        </div>
+      </section>
+
       <!-- Games Showcase ("The Arcade Floor") -->
       <section id="arcade-floor" class="section" aria-labelledby="games-heading">
         <div class="container">
@@ -209,6 +225,29 @@
             Coming Soon — Locked Arcade Cabinets
           </h3>
           <div id="upcoming-games-slot" class="upcoming-grid"></div>
+        </div>
+      </section>
+
+      <!-- News & Studio Updates -->
+      <section id="news" class="section news-section" aria-labelledby="news-heading">
+        <div class="container">
+          <div class="section-header news-header-row">
+            <div>
+              <p class="section-kicker">Patch Notes &amp; Dispatches</p>
+              <h2 id="news-heading" class="section-title">News &amp; Studio Updates</h2>
+              <p class="section-lead">
+                Pantau update terbaru Club Mania, fitur DenzPlay Hub, dan bocoran kabinet arcade berikutnya.
+              </p>
+            </div>
+            <div id="news-filters" class="news-filters" role="tablist" aria-label="Filter news categories">
+              <button type="button" class="filter-pill active" data-news-filter="All" role="tab" aria-selected="true">All</button>
+              <button type="button" class="filter-pill" data-news-filter="Club Mania" role="tab" aria-selected="false">Club Mania</button>
+              <button type="button" class="filter-pill" data-news-filter="Studio" role="tab" aria-selected="false">Studio</button>
+              <button type="button" class="filter-pill" data-news-filter="Upcoming" role="tab" aria-selected="false">Upcoming</button>
+            </div>
+          </div>
+
+          <div id="news-grid-slot" class="news-grid"></div>
         </div>
       </section>
 
@@ -299,13 +338,145 @@
         <div class="player-bar">
           <p id="player-title" class="player-title">CLUB MANIA</p>
           <div class="header-actions">
-            <a id="player-fulltab" href="games/Club-Mania/index.html" class="btn btn-cyan btn-sm">Full Screen Tab</a>
-            <button type="button" id="player-close" class="btn btn-ghost btn-sm">Close</button>
+            <a id="player-fulltab" href="games/Club-Mania/index.html" class="btn btn-cyan btn-sm denz-interactive">Full Screen Tab</a>
+            <button type="button" id="player-close" class="btn btn-ghost btn-sm denz-interactive">Close</button>
           </div>
         </div>
         <iframe id="player-frame" class="player-frame" title="DenzPlay Live Game Player" allowfullscreen></iframe>
       </div>
     </dialog>
+
+    <!-- Auth Modal (Login / Register) -->
+    <dialog id="auth-dialog" class="denz-modal" aria-labelledby="auth-dialog-title">
+      <div class="denz-modal-shell">
+        <div class="denz-modal-head">
+          <div>
+            <p class="section-kicker" style="margin:0">DenzPlay Account</p>
+            <h2 id="auth-dialog-title" class="denz-modal-title">Player Access</h2>
+          </div>
+          <button type="button" class="modal-close-x" data-close-dialog="auth-dialog" aria-label="Close account modal">&times;</button>
+        </div>
+
+        <div id="auth-quick-wrap" class="quick-accounts-wrap hidden">
+          <p class="quick-label">Quick Switch (Saved on this device)</p>
+          <div id="auth-quick-list" class="quick-chips"></div>
+        </div>
+
+        <div class="auth-tabs" role="tablist" aria-label="Account mode">
+          <button type="button" id="tab-login" class="auth-tab active" role="tab" aria-selected="true" data-auth-tab="login">Login</button>
+          <button type="button" id="tab-register" class="auth-tab" role="tab" aria-selected="false" data-auth-tab="register">Register</button>
+        </div>
+
+        <p id="auth-error" class="auth-error hidden" role="alert"></p>
+
+        <form id="form-login" class="auth-form" novalidate>
+          <label class="field-group">
+            <span>Email atau Username</span>
+            <input type="text" id="login-identifier" name="identifier" autocomplete="username" placeholder="player@email.com atau username" required />
+          </label>
+          <label class="field-group">
+            <span>Password</span>
+            <input type="password" id="login-password" name="password" autocomplete="current-password" placeholder="••••••••" required />
+          </label>
+          <label class="check-row">
+            <input type="checkbox" id="login-remember" checked />
+            <span>Remember Me di perangkat ini</span>
+          </label>
+          <button type="submit" class="btn btn-neon denz-interactive auth-submit">Login ke DenzPlay</button>
+          <button type="button" id="btn-continue-guest" class="btn btn-ghost denz-interactive auth-submit">Continue as Guest</button>
+        </form>
+
+        <form id="form-register" class="auth-form hidden" novalidate>
+          <div id="guest-migrate-banner" class="migrate-banner hidden">
+            ✨ Progress <strong>Guest</strong> terdeteksi! Save Club Mania kamu akan otomatis dipindahkan ke akun baru.
+          </div>
+          <label class="field-group">
+            <span>Username <small>(3–16 karakter)</small></span>
+            <input type="text" id="reg-username" name="username" autocomplete="username" placeholder="NeonBoss99" minlength="3" maxlength="16" required />
+          </label>
+          <label class="field-group">
+            <span>Email</span>
+            <input type="email" id="reg-email" name="email" autocomplete="email" placeholder="nama@email.com" required />
+          </label>
+          <label class="field-group">
+            <span>Password <small>(min. 6 karakter)</small></span>
+            <input type="password" id="reg-password" name="password" autocomplete="new-password" placeholder="Minimal 6 karakter" minlength="6" required />
+          </label>
+          <button type="submit" class="btn btn-neon denz-interactive auth-submit">Create Account</button>
+        </form>
+      </div>
+    </dialog>
+
+    <!-- Verify Email OTP Modal -->
+    <dialog id="verify-dialog" class="denz-modal" aria-labelledby="verify-dialog-title">
+      <div class="denz-modal-shell">
+        <div class="denz-modal-head">
+          <div>
+            <p class="section-kicker" style="margin:0">Email Verification</p>
+            <h2 id="verify-dialog-title" class="denz-modal-title">Verify Your Email</h2>
+          </div>
+          <button type="button" class="modal-close-x" data-close-dialog="verify-dialog" aria-label="Close verify modal">&times;</button>
+        </div>
+
+        <p id="verify-desc" class="verify-desc">
+          Masukkan kode verifikasi 6 digit yang dikirim ke <strong id="verify-email-target">email@domain.com</strong>.
+        </p>
+
+        <p id="verify-error" class="auth-error hidden" role="alert"></p>
+
+        <div id="otp-inputs" class="otp-grid" role="group" aria-label="6-digit verification code">
+          <input type="text" inputmode="numeric" maxlength="1" class="otp-box" aria-label="Digit 1" autocomplete="one-time-code" />
+          <input type="text" inputmode="numeric" maxlength="1" class="otp-box" aria-label="Digit 2" />
+          <input type="text" inputmode="numeric" maxlength="1" class="otp-box" aria-label="Digit 3" />
+          <input type="text" inputmode="numeric" maxlength="1" class="otp-box" aria-label="Digit 4" />
+          <input type="text" inputmode="numeric" maxlength="1" class="otp-box" aria-label="Digit 5" />
+          <input type="text" inputmode="numeric" maxlength="1" class="otp-box" aria-label="Digit 6" />
+        </div>
+
+        <div class="verify-actions">
+          <button type="button" id="btn-verify-submit" class="btn btn-neon denz-interactive auth-submit">Verify Email</button>
+          <div class="verify-sub-row">
+            <button type="button" id="btn-verify-resend" class="btn btn-cyan btn-sm denz-interactive">Resend Code</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-close-dialog="verify-dialog">Verify Later</button>
+          </div>
+        </div>
+      </div>
+    </dialog>
+
+    <!-- News Reader Modal -->
+    <dialog id="news-dialog" class="denz-modal news-modal" aria-labelledby="news-dialog-title">
+      <div class="denz-modal-shell">
+        <div class="denz-modal-head">
+          <div>
+            <span id="news-dialog-badge" class="news-badge cyan">PATCH</span>
+            <span id="news-dialog-date" class="news-date">2026-12-26</span>
+          </div>
+          <button type="button" class="modal-close-x" data-close-dialog="news-dialog" aria-label="Close news reader">&times;</button>
+        </div>
+        <img id="news-dialog-img" class="news-reader-img" src="" alt="" />
+        <h2 id="news-dialog-title" class="news-reader-title"></h2>
+        <div id="news-dialog-body" class="news-reader-body"></div>
+        <ul id="news-dialog-highlights" class="news-reader-list"></ul>
+        <div class="news-reader-foot">
+          <button type="button" class="btn btn-neon btn-sm denz-interactive" data-play-featured>Play Club Mania</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-close-dialog="news-dialog">Close</button>
+        </div>
+      </div>
+    </dialog>
+
+    <!-- Simulated Inbox Toast (Static Mode OTP Delivery) -->
+    <div id="inbox-toast" class="inbox-toast hidden" role="status" aria-live="polite">
+      <div class="inbox-toast-head">
+        <span>📩 Simulated Inbox</span>
+        <button type="button" id="inbox-toast-close" class="inbox-close" aria-label="Dismiss inbox notification">&times;</button>
+      </div>
+      <p id="inbox-toast-email" class="inbox-email"></p>
+      <div class="inbox-code-row">
+        <span class="inbox-code-label">Kode OTP:</span>
+        <strong id="inbox-toast-code" class="inbox-code">000000</strong>
+        <button type="button" id="inbox-toast-fill" class="btn btn-cyan btn-xs">Isi Otomatis</button>
+      </div>
+    </div>
 
     <div id="easter-toast" class="easter-toast" role="status" aria-live="polite">
       ARCADE OVERDRIVE UNLOCKED!

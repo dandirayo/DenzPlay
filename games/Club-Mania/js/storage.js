@@ -1,5 +1,6 @@
 import { CONFIG } from './config.js';
 import { CATALOG_MAP, getDjBoothTier } from './catalog.js';
+import { DenzPlaySaveManager } from '../../../shared/denzplay-bridge.js';
 
 export const STORAGE_KEY = 'nightclub_city_web_v1';
 const STAGING_KEY = `${STORAGE_KEY}__staging`;
@@ -24,10 +25,62 @@ export class SaveManager {
 
   loadRaw() {
     try {
+      if (typeof window !== 'undefined') {
+        const entry = DenzPlaySaveManager.getGameEntry('club-mania');
+        if (entry && typeof entry.cash === 'number') {
+          return JSON.stringify(entry);
+        }
+      }
       return localStorage.getItem(STORAGE_KEY);
     } catch {
       return null;
     }
+  }
+
+  buildDenzPlaySummary(serialized) {
+    const s = this.app?.state || {};
+    const venueName =
+      typeof document !== 'undefined'
+        ? (document.querySelector('.club-title')?.textContent?.trim() || 'PERON SENJA')
+        : 'PERON SENJA';
+    const dayClock =
+      typeof document !== 'undefined'
+        ? (document.getElementById('stat-day')?.textContent?.split('•')[1]?.trim() || '21:00')
+        : '21:00';
+    const xpMax =
+      typeof this.app?.progression?.getXpForNextLevel === 'function'
+        ? this.app.progression.getXpForNextLevel(serialized.level || 1)
+        : (serialized.level || 1) * 120;
+    const patronsCount = Array.isArray(this.app?.ai?.patrons) ? this.app.ai.patrons.length : 0;
+    const maxPatrons = typeof s.maxPatrons === 'number' ? s.maxPatrons : 12;
+    const goalsTotal = Array.isArray(this.app?.missions?.list) ? this.app.missions.list.length : 8;
+
+    return {
+      clubName: venueName,
+      rating: typeof serialized.rating === 'number' ? serialized.rating : 1.0,
+      cash: typeof serialized.cash === 'number' ? serialized.cash : 0,
+      level: typeof serialized.level === 'number' ? serialized.level : 1,
+      xp: typeof serialized.xp === 'number' ? serialized.xp : 0,
+      xpMax,
+      hype: typeof s.hype === 'number' ? Math.round(s.hype) : 0,
+      guests: patronsCount,
+      maxGuests: maxPatrons,
+      day: serialized.dayNumber || 1,
+      clock: dayClock,
+      goalsCompleted: Array.isArray(serialized.claimedMissions) ? serialized.claimedMissions.length : 0,
+      goalsTotal,
+      updatedAt: Date.now(),
+      gameVersion: '1.2.0',
+    };
+  }
+
+  _flashSavedBadge() {
+    if (typeof document === 'undefined') return;
+    const badge = document.getElementById('hud-saved-badge');
+    if (!badge) return;
+    badge.classList.add('is-visible');
+    clearTimeout(this._savedBadgeTimer);
+    this._savedBadgeTimer = setTimeout(() => badge.classList.remove('is-visible'), 2000);
   }
 
   getSaveSummary() {
@@ -247,6 +300,15 @@ export class SaveManager {
       }
       const payload = JSON.stringify(data);
       this._atomicWrite(payload);
+      if (typeof window !== 'undefined') {
+        const summary = this.buildDenzPlaySummary(data);
+        DenzPlaySaveManager.saveGameEntry('club-mania', {
+          state: data,
+          summary,
+          version: '1.2.0',
+        });
+        this._flashSavedBadge();
+      }
       const infoEl = typeof document !== 'undefined' ? document.getElementById('save-meta-info') : null;
       if (infoEl) {
         infoEl.textContent = `Last saved at ${new Date().toLocaleTimeString()} (auto-save every 15s).`;
@@ -340,6 +402,9 @@ export class SaveManager {
     this.readOnlyFutureVersion = false;
     this.preservedExtraFields = null;
     try { localStorage.removeItem(STORAGE_KEY); } catch { /* ignore */ }
+    if (typeof window !== 'undefined') {
+      try { DenzPlaySaveManager.clearGameEntry('club-mania'); } catch { /* ignore */ }
+    }
   }
 
   update(dt) {

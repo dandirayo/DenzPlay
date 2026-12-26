@@ -1,4 +1,12 @@
 import { gamesData } from './games-data.js';
+import {
+  DenzPlayAuth,
+  DenzPlaySaveManager,
+  DenzPlayNewsState,
+  STORAGE_KEYS,
+  launchMicroConfetti,
+  formatRelativeTime,
+} from '../shared/denzplay-bridge.js';
 
 const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 
@@ -49,8 +57,17 @@ function playEasterFanfare() {
   });
 }
 
+function showStatusToast(message, duration = 3000) {
+  const toast = document.getElementById('easter-toast');
+  if (!toast) return;
+  toast.textContent = message;
+  toast.classList.add('show');
+  clearTimeout(showStatusToast._t);
+  showStatusToast._t = setTimeout(() => toast.classList.remove('show'), duration);
+}
+
 // ======================================================
-// 2. AMBIENT PARTICLES CANVAS (60fps, reduced-motion safe)
+// 2. AMBIENT PARTICLES CANVAS (60fps, pauses when tab hidden)
 // ======================================================
 function initAmbientParticles() {
   const canvas = document.getElementById('ambient-canvas');
@@ -61,7 +78,8 @@ function initAmbientParticles() {
   const colors = ['#FF2E93', '#00F0FF', '#FFA62B'];
   let w = 0;
   let h = 0;
-  const particles = Array.from({ length: 38 }, () => ({
+  let rafId = 0;
+  const particles = Array.from({ length: 24 }, () => ({
     x: Math.random(),
     y: Math.random(),
     r: 1.2 + Math.random() * 2.2,
@@ -79,6 +97,10 @@ function initAmbientParticles() {
   window.addEventListener('resize', resize, { passive: true });
 
   function tick() {
+    if (document.hidden) {
+      rafId = 0;
+      return;
+    }
     ctx.clearRect(0, 0, w, h);
     for (const p of particles) {
       p.x += p.vx;
@@ -95,9 +117,16 @@ function initAmbientParticles() {
       ctx.arc(p.x * w, p.y * h, p.r, 0, Math.PI * 2);
       ctx.fill();
     }
-    requestAnimationFrame(tick);
+    rafId = requestAnimationFrame(tick);
   }
-  requestAnimationFrame(tick);
+
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && !rafId) {
+      rafId = requestAnimationFrame(tick);
+    }
+  });
+
+  rafId = requestAnimationFrame(tick);
 }
 
 // ======================================================
@@ -132,7 +161,7 @@ function initPortal() {
 }
 
 // ======================================================
-// 4. GAMES SHOWCASE & INTERACTIVE CAROUSEL
+// 4. HELPERS & GAMES SHOWCASE
 // ======================================================
 function escapeHtml(str) {
   return String(str ?? '')
@@ -177,9 +206,9 @@ function renderGames() {
             ${f.genres.map((g) => `<span class="tag-chip">${escapeHtml(g)}</span>`).join('')}
           </div>
           <div class="featured-actions">
-            <button type="button" class="btn btn-neon" data-play-featured>Play / Launch</button>
-            <a href="${escapeHtml(f.playUrl)}" class="btn btn-cyan">Full Screen</a>
-            <a href="${escapeHtml(f.githubUrl)}" target="_blank" rel="noreferrer" class="btn btn-ghost">View on GitHub</a>
+            <button type="button" class="btn btn-neon denz-interactive" data-play-featured>Play / Launch</button>
+            <a href="${escapeHtml(f.playUrl)}" class="btn btn-cyan denz-interactive">Full Screen</a>
+            <a href="${escapeHtml(f.githubUrl)}" target="_blank" rel="noreferrer" class="btn btn-ghost denz-interactive">View on GitHub</a>
           </div>
         </div>
       </article>
@@ -236,7 +265,587 @@ function renderGames() {
 }
 
 // ======================================================
-// 5. INTERACTIVE ROADMAP
+// 5. AUTH, EMAIL VERIFY OTP & PLAYER PROGRESS HUB
+// ======================================================
+let resendTimerId = null;
+
+function showInboxToast(email, code) {
+  const toast = document.getElementById('inbox-toast');
+  const emailEl = document.getElementById('inbox-toast-email');
+  const codeEl = document.getElementById('inbox-toast-code');
+  if (!toast || !codeEl) return;
+  if (emailEl) emailEl.textContent = `Untuk: ${email} (berlaku 10 menit)`;
+  codeEl.textContent = code;
+  toast.classList.remove('hidden');
+}
+
+function hideInboxToast() {
+  document.getElementById('inbox-toast')?.classList.add('hidden');
+}
+
+function renderAuthNavbar() {
+  const slot = document.getElementById('auth-nav-slot');
+  if (!slot) return;
+  const user = DenzPlayAuth.getCurrentUser();
+
+  if (!user) {
+    slot.innerHTML = `
+      <button type="button" id="auth-open-btn" class="btn btn-cyan btn-sm denz-interactive">
+        Login / Join
+      </button>
+    `;
+    document.getElementById('auth-open-btn')?.addEventListener('click', () => {
+      playTone(540, 0.06, 'sine', 0.04);
+      openAuthDialog('login');
+    });
+    return;
+  }
+
+  const initial = user.username.slice(0, 1).toUpperCase();
+  const badgeHtml = user.emailVerified
+    ? `<span class="verified-badge" title="Email terverifikasi">✓ Verified</span>`
+    : `<span class="unverified-badge" title="Klik untuk verifikasi email">Verify</span>`;
+
+  slot.innerHTML = `
+    <button type="button" id="player-pill-btn" class="player-pill" aria-haspopup="menu" aria-expanded="false">
+      <span class="player-avatar" style="background:${escapeHtml(user.avatarColor)}">${escapeHtml(initial)}</span>
+      <span>${escapeHtml(user.username)}</span>
+      ${badgeHtml}
+    </button>
+    <div id="auth-dropdown" class="auth-dropdown hidden" role="menu">
+      <button type="button" class="auth-dropdown-btn" data-menu-action="progress" role="menuitem">My Progress</button>
+      ${
+        user.emailVerified
+          ? ''
+          : `<button type="button" class="auth-dropdown-btn" data-menu-action="verify" role="menuitem">Verify Email</button>`
+      }
+      <button type="button" class="auth-dropdown-btn" data-menu-action="switch" role="menuitem">Switch Account</button>
+      <button type="button" class="auth-dropdown-btn danger" data-menu-action="logout" role="menuitem">Logout</button>
+    </div>
+  `;
+
+  const pill = document.getElementById('player-pill-btn');
+  const dropdown = document.getElementById('auth-dropdown');
+  pill?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const open = dropdown?.classList.toggle('hidden') === false;
+    pill.setAttribute('aria-expanded', String(open));
+    playTone(500, 0.05, 'triangle', 0.03);
+  });
+
+  dropdown?.addEventListener('click', (e) => {
+    const btn = e.target instanceof Element ? e.target.closest('[data-menu-action]') : null;
+    if (!btn) return;
+    dropdown.classList.add('hidden');
+    pill?.setAttribute('aria-expanded', 'false');
+    const action = btn.getAttribute('data-menu-action');
+    if (action === 'progress') {
+      document.getElementById('player-progress')?.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth' });
+    } else if (action === 'verify') {
+      openVerifyDialog(true);
+    } else if (action === 'switch') {
+      openAuthDialog('login');
+    } else if (action === 'logout') {
+      DenzPlayAuth.logout();
+      refreshAccountUI();
+      showStatusToast('Logout berhasil. Bermain dalam mode Guest.');
+    }
+  });
+}
+
+document.addEventListener('click', () => {
+  const dropdown = document.getElementById('auth-dropdown');
+  const pill = document.getElementById('player-pill-btn');
+  if (dropdown && !dropdown.classList.contains('hidden')) {
+    dropdown.classList.add('hidden');
+    pill?.setAttribute('aria-expanded', 'false');
+  }
+});
+
+function renderPlayerProgressHub() {
+  const slot = document.getElementById('player-progress-slot');
+  if (!slot) return;
+
+  const user = DenzPlayAuth.getCurrentUser();
+  const summary = DenzPlaySaveManager.getSummary('club-mania');
+  const hasSave = Boolean(summary);
+
+  const displayName = user ? user.username : 'Guest Player';
+  const avatarInitial = user ? user.username.slice(0, 1).toUpperCase() : 'G';
+  const avatarBg = user ? user.avatarColor : '#A855F7';
+  const badgeHtml = user
+    ? user.emailVerified
+      ? `<span class="verified-badge">Verified Email ✓</span>`
+      : `<button type="button" class="unverified-badge" id="hub-verify-now" style="cursor:pointer">Verify Now</button>`
+    : `<span class="unverified-badge">Guest Mode</span>`;
+
+  const lastSavedText = hasSave ? `Last saved: ${formatRelativeTime(summary.updatedAt)}` : 'Belum ada save — mulai main sekarang!';
+
+  const clubName = summary?.clubName || 'PERON SENJA';
+  const rating = typeof summary?.rating === 'number' ? summary.rating.toFixed(1) : '1.0';
+  const level = summary?.level || 1;
+  const xp = Math.floor(summary?.xp || 0);
+  const xpMax = Math.max(1, Math.floor(summary?.xpMax || 120));
+  const xpPct = Math.min(100, Math.round((xp / xpMax) * 100));
+  const cash = `$${Math.floor(summary?.cash ?? 1500).toLocaleString()}`;
+  const dayLabel = summary ? `Day ${summary.day || 1} · ${summary.clock || '21:00'}` : 'Day 1 · 21:00';
+  const guestsLabel = `${summary?.guests ?? 0} / ${summary?.maxGuests ?? 12}`;
+  const goalsLabel = `${summary?.goalsCompleted ?? 0} / ${summary?.goalsTotal ?? 8}`;
+
+  slot.innerHTML = `
+    <div class="progress-hub-card">
+      <div class="progress-profile-bar">
+        <div class="progress-user-info">
+          <span class="player-avatar player-avatar-lg" style="background:${escapeHtml(avatarBg)}">${escapeHtml(avatarInitial)}</span>
+          <div>
+            <h3 class="progress-user-name">
+              ${escapeHtml(displayName)}
+              ${badgeHtml}
+            </h3>
+            <p class="progress-user-meta">${escapeHtml(lastSavedText)}</p>
+          </div>
+        </div>
+        <div class="progress-profile-actions">
+          ${
+            !user
+              ? `<button type="button" id="hub-upgrade-guest" class="btn btn-cyan btn-sm denz-interactive">Upgrade Guest ke Akun</button>`
+              : !user.emailVerified
+                ? `<button type="button" id="hub-verify-cta" class="btn btn-cyan btn-sm denz-interactive">Verify Email</button>`
+                : ''
+          }
+          <button type="button" class="btn btn-neon btn-sm denz-interactive" data-play-featured>
+            ${hasSave ? 'Continue Playing' : 'Start Club Mania'}
+          </button>
+        </div>
+      </div>
+
+      <div class="progress-games-grid">
+        <article class="progress-game-card">
+          <div class="progress-game-top">
+            <div>
+              <p class="section-kicker" style="margin:0;font-size:0.7rem">CLUB MANIA · v1.2.0</p>
+              <h4 class="progress-club-name">${escapeHtml(clubName)}</h4>
+            </div>
+            <span class="progress-rating-pill">★ ${escapeHtml(rating)}</span>
+          </div>
+
+          <div class="xp-hub-wrap">
+            <div class="xp-hub-labels">
+              <span>LV ${level}</span>
+              <span>${xp} / ${xpMax} XP</span>
+            </div>
+            <div class="xp-hub-track" role="progressbar" aria-valuenow="${xpPct}" aria-valuemin="0" aria-valuemax="100">
+              <div class="xp-hub-fill" style="width:${xpPct}%"></div>
+            </div>
+          </div>
+
+          <div class="progress-metrics">
+            <div class="metric-chip"><span>Cash</span><strong>${escapeHtml(cash)}</strong></div>
+            <div class="metric-chip"><span>Day</span><strong>${escapeHtml(dayLabel)}</strong></div>
+            <div class="metric-chip"><span>Guests</span><strong>${escapeHtml(guestsLabel)}</strong></div>
+            <div class="metric-chip"><span>Goals</span><strong>${escapeHtml(goalsLabel)}</strong></div>
+          </div>
+
+          <div class="progress-card-foot">
+            <span class="progress-user-meta">${hasSave ? 'Save tersinkronisasi otomatis' : 'Siap membuka pintu klub'}</span>
+            <button type="button" class="btn btn-neon btn-sm denz-interactive" data-play-featured>
+              ${hasSave ? 'Continue Playing →' : 'Play Now →'}
+            </button>
+          </div>
+        </article>
+
+        <article class="progress-game-card locked-slot">
+          <span class="badge-locked">LOCKED SLOT</span>
+          <h4 class="cabinet-title" style="margin:0">Next DenzPlay Title — Coming Soon</h4>
+          <p class="cabinet-teaser" style="margin:0">
+            Slot progres otomatis untuk Cabinet #02. Semua pencapaian game DenzPlay berikutnya akan langsung tersinkronisasi ke profil ini.
+          </p>
+          <a href="#arcade-floor" class="btn btn-ghost btn-sm denz-interactive">Lihat Roadmap Kabinet</a>
+        </article>
+      </div>
+    </div>
+  `;
+
+  document.getElementById('hub-upgrade-guest')?.addEventListener('click', () => openAuthDialog('register'));
+  document.getElementById('hub-verify-now')?.addEventListener('click', () => openVerifyDialog(true));
+  document.getElementById('hub-verify-cta')?.addEventListener('click', () => openVerifyDialog(true));
+}
+
+function refreshAccountUI() {
+  renderAuthNavbar();
+  renderPlayerProgressHub();
+}
+
+function setAuthTab(mode) {
+  const loginForm = document.getElementById('form-login');
+  const regForm = document.getElementById('form-register');
+  const tabLogin = document.getElementById('tab-login');
+  const tabReg = document.getElementById('tab-register');
+  const errEl = document.getElementById('auth-error');
+
+  errEl?.classList.add('hidden');
+  const isReg = mode === 'register';
+  loginForm?.classList.toggle('hidden', isReg);
+  regForm?.classList.toggle('hidden', !isReg);
+  tabLogin?.classList.toggle('active', !isReg);
+  tabLogin?.setAttribute('aria-selected', String(!isReg));
+  tabReg?.classList.toggle('active', isReg);
+  tabReg?.setAttribute('aria-selected', String(isReg));
+
+  const migrateBanner = document.getElementById('guest-migrate-banner');
+  if (migrateBanner) {
+    migrateBanner.classList.toggle('hidden', !(isReg && DenzPlaySaveManager.hasGuestSave('club-mania')));
+  }
+}
+
+function renderQuickAccounts() {
+  const wrap = document.getElementById('auth-quick-wrap');
+  const list = document.getElementById('auth-quick-list');
+  if (!wrap || !list) return;
+  const accounts = DenzPlayAuth.getQuickAccounts();
+  if (!accounts.length) {
+    wrap.classList.add('hidden');
+    return;
+  }
+  wrap.classList.remove('hidden');
+  list.innerHTML = accounts
+    .map(
+      (u) => `
+      <button type="button" class="quick-chip" data-quick-uid="${escapeHtml(u.id)}">
+        <span class="player-avatar" style="background:${escapeHtml(u.avatarColor)};width:20px;height:20px;font-size:0.68rem">${escapeHtml(u.username.slice(0, 1).toUpperCase())}</span>
+        <span>${escapeHtml(u.username)}</span>
+        ${u.emailVerified ? '<span style="color:#00F0FF">✓</span>' : ''}
+      </button>
+    `,
+    )
+    .join('');
+}
+
+function openAuthDialog(initialTab = 'login') {
+  const dialog = document.getElementById('auth-dialog');
+  if (!dialog) return;
+  renderQuickAccounts();
+  setAuthTab(initialTab);
+  if (!dialog.open) dialog.showModal();
+}
+
+function startResendCooldown(cooldownUntil) {
+  const btn = document.getElementById('btn-verify-resend');
+  if (!btn) return;
+  clearInterval(resendTimerId);
+
+  function tick() {
+    const left = Math.ceil((cooldownUntil - Date.now()) / 1000);
+    if (left <= 0) {
+      clearInterval(resendTimerId);
+      btn.disabled = false;
+      btn.textContent = 'Resend Code';
+    } else {
+      btn.disabled = true;
+      btn.textContent = `Resend (${left}s)`;
+    }
+  }
+  tick();
+  resendTimerId = setInterval(tick, 500);
+}
+
+async function openVerifyDialog(autoRequest = false, existingOtp = null) {
+  const user = DenzPlayAuth.getCurrentUser();
+  const dialog = document.getElementById('verify-dialog');
+  if (!user || !dialog) return;
+  if (user.emailVerified) {
+    showStatusToast('Email kamu sudah terverifikasi!');
+    return;
+  }
+
+  const emailTarget = document.getElementById('verify-email-target');
+  const errEl = document.getElementById('verify-error');
+  if (emailTarget) emailTarget.textContent = user.email;
+  errEl?.classList.add('hidden');
+
+  const boxes = Array.from(document.querySelectorAll('#otp-inputs .otp-box'));
+  boxes.forEach((b) => { b.value = ''; });
+
+  let otpResult = existingOtp;
+  if (autoRequest && !otpResult) {
+    otpResult = await DenzPlayAuth.requestEmailVerification(user.id, false);
+  }
+  if (otpResult?.code) {
+    showInboxToast(user.email, otpResult.code);
+  }
+  if (otpResult?.cooldownUntil) {
+    startResendCooldown(otpResult.cooldownUntil);
+  }
+
+  if (!dialog.open) dialog.showModal();
+  boxes[0]?.focus();
+}
+
+function initAuthModals() {
+  const authDialog = document.getElementById('auth-dialog');
+  const verifyDialog = document.getElementById('verify-dialog');
+  const authError = document.getElementById('auth-error');
+  const verifyError = document.getElementById('verify-error');
+
+  // Close buttons & backdrop clicks for all denz-modal dialogs
+  document.querySelectorAll('[data-close-dialog]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const id = btn.getAttribute('data-close-dialog');
+      document.getElementById(id)?.close();
+    });
+  });
+  [authDialog, verifyDialog, document.getElementById('news-dialog')].forEach((dlg) => {
+    dlg?.addEventListener('click', (e) => {
+      if (e.target === dlg) dlg.close();
+    });
+  });
+
+  // Tabs
+  document.querySelectorAll('[data-auth-tab]').forEach((tab) => {
+    tab.addEventListener('click', () => setAuthTab(tab.getAttribute('data-auth-tab')));
+  });
+
+  // Quick switch chips
+  document.getElementById('auth-quick-list')?.addEventListener('click', (e) => {
+    const chip = e.target instanceof Element ? e.target.closest('[data-quick-uid]') : null;
+    if (!chip) return;
+    const res = DenzPlayAuth.quickLogin(chip.getAttribute('data-quick-uid'));
+    if (res.ok) {
+      authDialog?.close();
+      refreshAccountUI();
+      playTone(680, 0.08, 'sine', 0.05);
+      showStatusToast(`Welcome back, ${res.user.username}!`);
+    }
+  });
+
+  // Continue as guest
+  document.getElementById('btn-continue-guest')?.addEventListener('click', () => {
+    DenzPlayAuth.continueAsGuest();
+    authDialog?.close();
+    refreshAccountUI();
+    showStatusToast('Melanjutkan sebagai Guest.');
+  });
+
+  // Login submit
+  document.getElementById('form-login')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const identifier = document.getElementById('login-identifier')?.value || '';
+    const password = document.getElementById('login-password')?.value || '';
+    const rememberMe = Boolean(document.getElementById('login-remember')?.checked);
+    const res = await DenzPlayAuth.login({ identifier, password, rememberMe });
+    if (!res.ok) {
+      if (authError) {
+        authError.textContent = res.error;
+        authError.classList.remove('hidden');
+      }
+      return;
+    }
+    authDialog?.close();
+    refreshAccountUI();
+    playTone(720, 0.09, 'sine', 0.05);
+    showStatusToast(`Login berhasil! Selamat datang, ${res.user.username}.`);
+  });
+
+  // Register submit
+  document.getElementById('form-register')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const username = document.getElementById('reg-username')?.value || '';
+    const email = document.getElementById('reg-email')?.value || '';
+    const password = document.getElementById('reg-password')?.value || '';
+    const res = await DenzPlayAuth.register({ username, email, password, rememberMe: true, migrateGuest: true });
+    if (!res.ok) {
+      if (authError) {
+        authError.textContent = res.error;
+        authError.classList.remove('hidden');
+      }
+      return;
+    }
+    authDialog?.close();
+    refreshAccountUI();
+    launchMicroConfetti({ count: 28 });
+    playPortalChime();
+    showStatusToast(
+      res.migrated
+        ? `Akun ${res.user.username} dibuat & progress Guest dipindahkan!`
+        : `Akun ${res.user.username} berhasil dibuat!`,
+    );
+    openVerifyDialog(false, res.otp);
+  });
+
+  // Interactive 6-box OTP
+  const otpBoxes = Array.from(document.querySelectorAll('#otp-inputs .otp-box'));
+  otpBoxes.forEach((box, idx) => {
+    box.addEventListener('input', () => {
+      box.value = box.value.replace(/\D/g, '').slice(0, 1);
+      if (box.value && idx < otpBoxes.length - 1) {
+        otpBoxes[idx + 1].focus();
+      }
+    });
+    box.addEventListener('keydown', (e) => {
+      if (e.key === 'Backspace' && !box.value && idx > 0) {
+        otpBoxes[idx - 1].focus();
+      } else if (e.key === 'Enter') {
+        document.getElementById('btn-verify-submit')?.click();
+      }
+    });
+    box.addEventListener('paste', (e) => {
+      const pasted = (e.clipboardData?.getData('text') || '').replace(/\D/g, '').slice(0, 6);
+      if (!pasted) return;
+      e.preventDefault();
+      pasted.split('').forEach((ch, i) => {
+        if (otpBoxes[i]) otpBoxes[i].value = ch;
+      });
+      otpBoxes[Math.min(pasted.length, otpBoxes.length - 1)]?.focus();
+    });
+  });
+
+  // Verify submit
+  document.getElementById('btn-verify-submit')?.addEventListener('click', () => {
+    const user = DenzPlayAuth.getCurrentUser();
+    if (!user) return;
+    const code = otpBoxes.map((b) => b.value).join('');
+    const res = DenzPlayAuth.verifyEmailCode(user.id, code);
+    if (!res.ok) {
+      if (verifyError) {
+        verifyError.textContent = res.error;
+        verifyError.classList.remove('hidden');
+      }
+      return;
+    }
+    verifyDialog?.close();
+    hideInboxToast();
+    refreshAccountUI();
+    launchMicroConfetti({ count: 34 });
+    playEasterFanfare();
+    showStatusToast('Email berhasil diverifikasi! Badge Verified aktif.', 3600);
+  });
+
+  // Resend OTP
+  document.getElementById('btn-verify-resend')?.addEventListener('click', async () => {
+    const user = DenzPlayAuth.getCurrentUser();
+    if (!user) return;
+    const res = await DenzPlayAuth.requestEmailVerification(user.id, false);
+    if (!res.ok) {
+      if (verifyError) {
+        verifyError.textContent = res.error;
+        verifyError.classList.remove('hidden');
+      }
+      if (res.cooldownUntil) startResendCooldown(res.cooldownUntil);
+      return;
+    }
+    verifyError?.classList.add('hidden');
+    if (res.code) showInboxToast(user.email, res.code);
+    if (res.cooldownUntil) startResendCooldown(res.cooldownUntil);
+  });
+
+  // Simulated inbox toast controls
+  document.getElementById('inbox-toast-close')?.addEventListener('click', hideInboxToast);
+  document.getElementById('inbox-toast-fill')?.addEventListener('click', () => {
+    const code = document.getElementById('inbox-toast-code')?.textContent?.trim() || '';
+    code.split('').forEach((ch, i) => {
+      if (otpBoxes[i]) otpBoxes[i].value = ch;
+    });
+    otpBoxes[otpBoxes.length - 1]?.focus();
+  });
+}
+
+// ======================================================
+// 6. NEWS & STUDIO UPDATES SECTION
+// ======================================================
+function initNewsSection() {
+  const grid = document.getElementById('news-grid-slot');
+  const filterBar = document.getElementById('news-filters');
+  const newsDialog = document.getElementById('news-dialog');
+  if (!grid) return;
+
+  let activeCategory = 'All';
+
+  function renderGrid() {
+    const items = (gamesData.news || []).filter(
+      (item) => activeCategory === 'All' || item.category === activeCategory,
+    );
+    grid.innerHTML = items
+      .map((item) => {
+        const unread = !DenzPlayNewsState.isRead(item.id);
+        return `
+          <button type="button" class="news-card" data-news-id="${escapeHtml(item.id)}">
+            <div class="news-thumb-wrap">
+              <img src="${escapeHtml(item.image)}" alt="${escapeHtml(item.title)}" loading="lazy" />
+              ${unread ? '<span class="news-new-dot">NEW</span>' : ''}
+            </div>
+            <div class="news-body">
+              <div class="news-meta">
+                <span class="news-badge ${escapeHtml(item.badgeTone || 'cyan')}">${escapeHtml(item.badge)}</span>
+                <span class="news-date">${escapeHtml(item.date)}</span>
+              </div>
+              <h3 class="news-title">${escapeHtml(item.title)}</h3>
+              <p class="news-excerpt">${escapeHtml(item.excerpt)}</p>
+              <span class="news-read-more">Baca Selengkapnya <span class="news-read-arrow" aria-hidden="true">→</span></span>
+            </div>
+          </button>
+        `;
+      })
+      .join('');
+  }
+
+  function openNewsArticle(newsId) {
+    const item = (gamesData.news || []).find((n) => n.id === newsId);
+    if (!item || !newsDialog) return;
+
+    const badgeEl = document.getElementById('news-dialog-badge');
+    const dateEl = document.getElementById('news-dialog-date');
+    const imgEl = document.getElementById('news-dialog-img');
+    const titleEl = document.getElementById('news-dialog-title');
+    const bodyEl = document.getElementById('news-dialog-body');
+    const listEl = document.getElementById('news-dialog-highlights');
+
+    if (badgeEl) {
+      badgeEl.textContent = item.badge;
+      badgeEl.className = `news-badge ${item.badgeTone || 'cyan'}`;
+    }
+    if (dateEl) dateEl.textContent = item.date;
+    if (imgEl) {
+      imgEl.src = item.image;
+      imgEl.alt = item.title;
+    }
+    if (titleEl) titleEl.textContent = item.title;
+    if (bodyEl) {
+      bodyEl.innerHTML = (item.body || []).map((p) => `<p>${escapeHtml(p)}</p>`).join('');
+    }
+    if (listEl) {
+      listEl.innerHTML = (item.highlights || []).map((h) => `<li>${escapeHtml(h)}</li>`).join('');
+    }
+
+    DenzPlayNewsState.markRead(item.id);
+    renderGrid();
+    playTone(580, 0.06, 'sine', 0.04);
+    newsDialog.showModal();
+  }
+
+  filterBar?.addEventListener('click', (e) => {
+    const btn = e.target instanceof Element ? e.target.closest('[data-news-filter]') : null;
+    if (!btn) return;
+    activeCategory = btn.getAttribute('data-news-filter') || 'All';
+    filterBar.querySelectorAll('.filter-pill').forEach((p) => {
+      const isAct = p === btn;
+      p.classList.toggle('active', isAct);
+      p.setAttribute('aria-selected', String(isAct));
+    });
+    playTone(500, 0.05, 'triangle', 0.03);
+    renderGrid();
+  });
+
+  grid.addEventListener('click', (e) => {
+    const card = e.target instanceof Element ? e.target.closest('[data-news-id]') : null;
+    if (!card) return;
+    openNewsArticle(card.getAttribute('data-news-id'));
+  });
+
+  renderGrid();
+}
+
+// ======================================================
+// 7. INTERACTIVE ROADMAP
 // ======================================================
 function renderRoadmap() {
   const slot = document.getElementById('roadmap');
@@ -281,7 +890,7 @@ function renderRoadmap() {
 }
 
 // ======================================================
-// 6. LIVE GAME PLAYER MODAL (<dialog>)
+// 8. LIVE GAME PLAYER MODAL + CROSS-CONTEXT SYNC
 // ======================================================
 function initPlayerModal() {
   const dialog = document.getElementById('player-dialog');
@@ -293,6 +902,7 @@ function initPlayerModal() {
   function openFeatured() {
     const f = gamesData.featured;
     playTone(720, 0.09, 'sine', 0.05);
+    document.getElementById('news-dialog')?.close();
     if (!dialog || typeof dialog.showModal !== 'function') {
       window.location.href = f.playUrl;
       return;
@@ -306,11 +916,13 @@ function initPlayerModal() {
   function closeModal() {
     if (dialog?.open) dialog.close();
     if (frame) frame.src = 'about:blank';
+    renderPlayerProgressHub();
   }
 
   closeBtn?.addEventListener('click', closeModal);
   dialog?.addEventListener('close', () => {
     if (frame) frame.src = 'about:blank';
+    renderPlayerProgressHub();
   });
   dialog?.addEventListener('click', (e) => {
     if (e.target === dialog) closeModal();
@@ -321,71 +933,48 @@ function initPlayerModal() {
     if (!trigger) return;
     openFeatured();
   });
+
+  // Real-time sync from iframe (Club Mania save & Exit button)
+  window.addEventListener('message', (e) => {
+    const msg = e.data;
+    if (!msg || typeof msg !== 'object') return;
+    if (msg.type === 'DENZPLAY_PROGRESS_SYNC') {
+      renderPlayerProgressHub();
+    } else if (msg.type === 'DENZPLAY_EXIT_GAME') {
+      closeModal();
+      document.getElementById('player-progress')?.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth' });
+      showStatusToast('Welcome back! Progress Club Mania tersimpan.', 3200);
+    }
+  });
+
+  // Real-time sync from Full Screen Tab via storage event
+  window.addEventListener('storage', (e) => {
+    if (
+      e.key === STORAGE_KEYS.SAVES ||
+      e.key === STORAGE_KEYS.SESSION ||
+      e.key === STORAGE_KEYS.USERS
+    ) {
+      refreshAccountUI();
+    }
+  });
 }
 
 // ======================================================
-// 7. EASTER EGG: KONAMI CODE + 5x LOGO CLICK
+// 9. EASTER EGG: KONAMI CODE + 5x LOGO CLICK
 // ======================================================
 function triggerEasterEgg() {
   playEasterFanfare();
   document.body.classList.toggle('retro-mode');
-  const toast = document.getElementById('easter-toast');
-  if (toast) {
-    toast.textContent = document.body.classList.contains('retro-mode')
+  showStatusToast(
+    document.body.classList.contains('retro-mode')
       ? 'ARCADE OVERDRIVE UNLOCKED!'
-      : 'STANDARD NEON MODE RESTORED';
-    toast.classList.add('show');
-    setTimeout(() => toast.classList.remove('show'), 2800);
-  }
-
-  if (reducedMotion) return;
-  const canvas = document.getElementById('confetti-canvas');
-  if (!canvas) return;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return;
-
-  const w = (canvas.width = window.innerWidth);
-  const h = (canvas.height = window.innerHeight);
-  const colors = ['#FF2E93', '#00F0FF', '#FFA62B', '#F8F9FA'];
-  const pieces = Array.from({ length: 90 }, () => ({
-    x: w / 2 + (Math.random() - 0.5) * 160,
-    y: h * 0.25,
-    vx: (Math.random() - 0.5) * 14,
-    vy: -6 - Math.random() * 9,
-    size: 5 + Math.random() * 6,
-    rot: Math.random() * Math.PI,
-    vrot: (Math.random() - 0.5) * 0.3,
-    color: colors[Math.floor(Math.random() * colors.length)],
-    life: 1,
-  }));
-
-  function step() {
-    ctx.clearRect(0, 0, w, h);
-    let alive = false;
-    for (const p of pieces) {
-      p.x += p.vx;
-      p.y += p.vy;
-      p.vy += 0.35;
-      p.rot += p.vrot;
-      p.life -= 0.012;
-      if (p.life <= 0) continue;
-      alive = true;
-      ctx.save();
-      ctx.globalAlpha = Math.max(0, p.life);
-      ctx.translate(p.x, p.y);
-      ctx.rotate(p.rot);
-      ctx.fillStyle = p.color;
-      ctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * 0.6);
-      ctx.restore();
-    }
-    if (alive) requestAnimationFrame(step);
-    else ctx.clearRect(0, 0, w, h);
-  }
-  requestAnimationFrame(step);
+      : 'STANDARD NEON MODE RESTORED',
+    2800,
+  );
+  launchMicroConfetti({ count: 38 });
 }
 
 function initEasterEggs() {
-  // 5x Logo click
   const logoBtn = document.getElementById('logo-easter-btn');
   let clicks = 0;
   let resetTimer = null;
@@ -403,10 +992,11 @@ function initEasterEggs() {
     }
   });
 
-  // Konami Code: ↑ ↑ ↓ ↓ ← → ← → B A
   const seq = ['ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowLeft', 'ArrowRight', 'b', 'a'];
   let pos = 0;
   window.addEventListener('keydown', (e) => {
+    const tag = e.target?.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA') return;
     const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
     if (key === seq[pos]) {
       pos += 1;
@@ -421,7 +1011,7 @@ function initEasterEggs() {
 }
 
 // ======================================================
-// 8. SFX TOGGLE & BOOT
+// 10. SFX TOGGLE & BOOT
 // ======================================================
 function initSfxToggle() {
   const btn = document.getElementById('sfx-toggle');
@@ -439,6 +1029,9 @@ function initSfxToggle() {
 initAmbientParticles();
 initPortal();
 renderGames();
+refreshAccountUI();
+initAuthModals();
+initNewsSection();
 renderRoadmap();
 initPlayerModal();
 initSfxToggle();

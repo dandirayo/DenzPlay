@@ -113,4 +113,69 @@ export const gamesData = {
       ],
     },
   ],
+  news: [
+    {
+      id: 'news-club-mania-120',
+      category: 'Club Mania',
+      badge: 'PATCH v1.2.0',
+      badgeTone: 'cyan',
+      date: '2026-12-25',
+      image: 'games/Club-Mania/assets/venues/peron_senja.jpg',
+      title: 'Club Mania v1.2.0: Cinematic Main Menu, 3 Distrik & Auto-Save Akun',
+      excerpt:
+        'Rebrand resmi menjadi CLUB MANIA dengan menu sinematik, DJ Booth 10-tier kompak, serta sinkronisasi progres langsung ke DenzPlay Hub.',
+      body: [
+        'Club Mania v1.2.0 kini hadir dengan tampilan Main Menu sinematik berlatar animasi lantai dansa live, navigasi sentuh & keyboard penuh, serta modal Patch Notes yang dapat diakses kapan saja.',
+        'Semua 10 tier DJ Booth kini dikompakkan menjadi 2×1 dengan efek CO2, laser, dan kosmik yang tetap ringan di 60 FPS pada HP, tablet, maupun desktop.',
+        'Pembaruan terbaru ini juga menghadirkan sistem save per-akun DenzPlay, tombol Manual Save instan di HUD atas, serta tombol Exit to DenzPlay yang langsung menyinkronkan Level, XP, Cash, dan Day ke dashboard profilmu.',
+      ],
+      highlights: [
+        'Cinematic Main Menu + live animated club backdrop',
+        'Per-account auto-save & real-time progress sync ke DenzPlay Hub',
+        'Sweet floating glass bottom dock & tombol Save / Exit di HUD atas',
+      ],
+    },
+    {
+      id: 'news-denzplay-hub',
+      category: 'Studio',
+      badge: 'STUDIO NEWS',
+      badgeTone: 'magenta',
+      date: '2026-12-26',
+      image: 'games/Club-Mania/assets/venues/dermaga_kaca.jpg',
+      title: 'DenzPlay Hub Resmi Hadir: Akun Pemain, Verify Email & Progress Dashboard',
+      excerpt:
+        'DenzGames resmi berevolusi menjadi DenzPlay — portal game web cyberpunk-arcade dengan akun lokal, verifikasi OTP, dan dashboard progres.',
+      body: [
+        'Kami meresmikan DenzPlay sebagai rumah baru bagi seluruh game web independen karya Dandi Prayogatama. Semua judul bisa langsung dimainkan di browser tanpa launcher maupun instalasi.',
+        'Kini pemain dapat membuat akun cepat (cukup 3 field), memverifikasi email dengan kode OTP 6 digit untuk membuka badge Verified ✓, dan berpindah akun dalam 1 klik lewat Quick Switch.',
+        'Guest tetap dapat bermain bebas kapan saja — dan saat siap mendaftar, progres Guest akan otomatis dipindahkan ke akun baru tanpa kehilangan data.',
+      ],
+      highlights: [
+        'Simple Login, Quick Account Switch & Guest-to-Account migration',
+        'Verifikasi Email 6-digit OTP + badge Verified ✓ & micro-confetti',
+        'Player Progress Hub real-time untuk memantau perkembangan klub',
+      ],
+    },
+    {
+      id: 'news-project-02-teaser',
+      category: 'Upcoming',
+      badge: 'UPCOMING',
+      badgeTone: 'amber',
+      date: '2026-12-26',
+      image: 'games/Club-Mania/assets/venues/atap_arunika.jpg',
+      title: 'Teaser Cabinet #02: Action Arcade Survival 60 FPS di Browser',
+      excerpt:
+        'Intip proyek kedua DenzPlay yang sedang mencapai 42% progres pengembangan — aksi top-down cepat dengan audio synth prosedural.',
+      body: [
+        'Setelah fondasi Club Mania stabil, tim studio mulai memanaskan Arcade Cabinet #02: sebuah game aksi top-down wave survival yang dirancang khusus untuk sesi cepat 5–10 menit di browser.',
+        'Seperti Club Mania, Project #02 akan memanfaatkan HTML5 Canvas 2D murni dan Web Audio API synth tanpa aset berat agar tetap mulus 60 FPS di perangkat mobile.',
+        'Seluruh pencapaian dan progres Project #02 nantinya akan langsung terhubung ke Player Progress Hub akun DenzPlay yang kamu buat hari ini.',
+      ],
+      highlights: [
+        'Target 60 FPS Canvas 2D + procedural synth Web Audio',
+        'Kontrol responsif untuk layar sentuh & keyboard/mouse',
+        'Terintegrasi dengan akun & progress DenzPlay Hub',
+      ],
+    },
+  ],
 };
