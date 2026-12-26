@@ -2242,3 +2242,115 @@ textarea#save-json-area {
     animation: none !important;
   }
 }
+
+
+/* ======================================================
+   CLUB MANIA RESPONSIVE PROPORTION & HUD STABILITY PASS
+   ====================================================== */
+
+/* Keep Top HUD single-line & non-intrusive across tablet/mobile */
+#hud-top {
+  flex-wrap: nowrap !important;
+  gap: 8px;
+  min-height: 54px;
+}
+
+.hud-stats {
+  flex: 1 1 auto;
+  flex-wrap: nowrap !important;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+  padding-bottom: 1px;
+}
+
+.hud-stats::-webkit-scrollbar {
+  display: none;
+}
+
+.hud-controls {
+  flex-shrink: 0;
+  gap: 5px;
+}
+
+.hud-controls .icon-btn {
+  min-width: 38px;
+  min-height: 38px;
+  width: 38px;
+  height: 38px;
+  font-size: 1rem;
+}
+
+/* Even 7-Column Balanced Bottom Floating Glass Dock */
+#hud-bottom {
+  display: grid !important;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  align-items: stretch;
+  gap: 6px;
+}
+
+#hud-bottom .dock-btn {
+  width: 100%;
+  min-width: 0;
+  min-height: 54px;
+  padding: 6px 4px !important;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+
+#hud-bottom .dock-btn span:not(.badge-dot) {
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  line-height: 1.1;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+@media (max-width: 640px) {
+  #hud-top {
+    padding: max(6px, env(safe-area-inset-top, 0px)) 8px 6px 8px;
+    gap: 6px;
+  }
+
+  .hud-pill {
+    min-height: 32px;
+    padding: 3px 8px;
+    font-size: 0.78rem;
+  }
+
+  .xp-track {
+    width: 72px;
+  }
+
+  .hud-controls .icon-btn {
+    min-width: 34px;
+    min-height: 34px;
+    width: 34px;
+    height: 34px;
+  }
+
+  #hud-bottom {
+    gap: 4px;
+  }
+
+  #hud-bottom .dock-btn {
+    min-height: 48px;
+    padding: 5px 2px !important;
+  }
+
+  #hud-bottom .dock-btn svg {
+    width: 19px;
+    height: 19px;
+  }
+
+  #hud-bottom .dock-btn span:not(.badge-dot) {
+    font-size: 0.58rem;
+  }
+}
