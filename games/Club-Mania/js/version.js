@@ -2,11 +2,11 @@
 
 export const APP_VERSION = {
   major: 1,
-  minor: 2,
+  minor: 3,
   patch: 0,
   channel: 'Stable Build', // 'Alpha' | 'Beta' | 'Stable Build' | 'Live Build'
-  codename: 'Club Mania Overhaul',
-  updatedAt: '2026-12-25',
+  codename: 'Club Expansion & Live DJ',
+  updatedAt: '2026-12-26',
   get full() {
     return `v${this.major}.${this.minor}.${this.patch}`;
   },
@@ -16,6 +16,17 @@ export const APP_VERSION = {
 };
 
 export const CHANGELOG = [
+  {
+    version: 'v1.3.0',
+    date: '2026-12-26',
+    title: 'Progressive Club Expansion, Live DJ on Deck, Soft Spotlights & Demo Gate',
+    highlights: [
+      'Progressive 3-tier Club Expansion: start in Mini Lounge (6×6, 8 guests) → Urban Club (8×8, 14 guests) → Grand Nightclub (14×14, 24 guests).',
+      'Live animated DJ character stands and performs behind the DJ booth with beat head-bob, turntable hands, neon aura & musical notes.',
+      'Soft feathered 4-zone moving spotlights (Dance Floor, DJ Backlight, Club Door & Bar/VIP) tuned for 60 FPS mobile comfort.',
+      'DenzPlay Demo Mode (5 min / Day 1 / LV 2) with seamless Login/Register gate & automatic progress migration.',
+    ],
+  },
   {
     version: 'v1.2.0',
     date: '2026-12-25',

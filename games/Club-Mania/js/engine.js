@@ -928,10 +928,11 @@ export class GameEngine {
     ctx.restore();
   }
 
-  _getStaticFloorCanvas(venueId, pal) {
+  _getStaticFloorCanvas(venueId, pal, clubTier = 3) {
     const floorA = pal.floorA || CONFIG.COLORS.floorA;
     const floorB = pal.floorB || CONFIG.COLORS.floorB;
-    const key = `${venueId}:${floorA}:${floorB}`;
+    const tierDef = CONFIG.CLUB_TIERS[clubTier] || CONFIG.CLUB_TIERS[3];
+    const key = `${venueId}:${floorA}:${floorB}:t${tierDef.tier}`;
     if (this._floorCache.key === key && this._floorCache.canvas) {
       return this._floorCache;
     }
@@ -954,9 +955,26 @@ export class GameEngine {
     for (let gx = 0; gx < N; gx++) {
       for (let gy = 0; gy < N; gy++) {
         const p = gridToWorld(gx, gy);
-        const fill = (gx + gy) % 2 === 0 ? floorA : floorB;
-        SpriteRenderer.drawIsoDiamond(octx, p.x, p.y, 1, 1, fill, CONFIG.COLORS.floorGridLine, 0.8);
+        const inside = gx >= tierDef.minX && gx <= tierDef.maxX && gy >= tierDef.minY && gy <= tierDef.maxY;
+        const fill = inside
+          ? ((gx + gy) % 2 === 0 ? floorA : floorB)
+          : 'rgba(8, 5, 18, 0.78)';
+        const stroke = inside ? CONFIG.COLORS.floorGridLine : 'rgba(120, 80, 180, 0.08)';
+        SpriteRenderer.drawIsoDiamond(octx, p.x, p.y, 1, 1, fill, stroke, inside ? 0.8 : 0.5);
       }
+    }
+    if (tierDef.tier < 3) {
+      const origin = gridToWorld(tierDef.minX, tierDef.minY);
+      SpriteRenderer.drawIsoDiamond(
+        octx,
+        origin.x,
+        origin.y,
+        tierDef.size,
+        tierDef.size,
+        'rgba(0, 240, 255, 0.02)',
+        'rgba(0, 240, 255, 0.52)',
+        2,
+      );
     }
     const mat = gridToWorld(CONFIG.ENTRANCE_TILE.gx, CONFIG.ENTRANCE_TILE.gy);
     SpriteRenderer.drawIsoDiamond(octx, mat.x, mat.y, 1, 1, 'rgba(0, 240, 255, 0.14)', 'rgba(0, 240, 255, 0.55)', 1.5);
@@ -968,7 +986,9 @@ export class GameEngine {
   _renderFloor(ctx, state) {
     const N = CONFIG.GRID_SIZE;
     const pal = state.venuePalette || CONFIG.COLORS;
-    const cachedFloor = this._getStaticFloorCanvas(state.venueId || 'peron_senja', pal);
+    const venueId = state.venueId || 'peron_senja';
+    const clubTier = this.app.state?.clubTier || 3;
+    const cachedFloor = this._getStaticFloorCanvas(venueId, pal, clubTier);
     if (cachedFloor && cachedFloor.canvas) {
       ctx.drawImage(cachedFloor.canvas, -cachedFloor.ox, -cachedFloor.oy);
     } else {
@@ -1115,6 +1135,9 @@ export class GameEngine {
     for (const entry of drawList) {
       if (entry.kind === 'furniture') {
         SpriteRenderer.drawFurniture(ctx, entry.ref, state);
+        if (entry.ref.id === 'dj_booth_basic' || entry.ref.isUniqueDjBooth) {
+          this._renderLiveDjAtBooth(ctx, entry.ref, state);
+        }
       } else {
         SpriteRenderer.drawCharacter(ctx, entry.ref, state);
       }
@@ -1131,5 +1154,113 @@ export class GameEngine {
         ctx.restore();
       }
     }
+  }
+
+  _renderLiveDjAtBooth(ctx, booth, state) {
+    const t = state.time || 0;
+    const beat = state.beatIntensity || 0;
+    const activeDj = this.app.dj ? this.app.dj.getActiveDj() : null;
+    const cx = booth.gx + booth.w * 0.5;
+    const cy = booth.gy + booth.h * 0.5;
+    const pos = gridToWorld(cx, cy);
+
+    ctx.save();
+    if (!activeDj) {
+      // Gentle floating "HIRE DJ" prompt over empty auto-playlist booth
+      const bob = Math.sin(t * 2.6) * 2.5;
+      const py = pos.y - 54 + bob;
+      ctx.fillStyle = 'rgba(15, 10, 34, 0.84)';
+      ctx.strokeStyle = 'rgba(0, 240, 255, 0.58)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.roundRect(pos.x - 28, py - 10, 56, 18, 9);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#00f0ff';
+      ctx.font = '800 8.5px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('HIRE DJ', pos.x, py + 2);
+      ctx.restore();
+      return;
+    }
+
+    const av = activeDj.avatar || {};
+    const sig = activeDj.color || '#00f0ff';
+    const headBob = Math.sin(t * 9.5) * (1.8 + beat * 2.2);
+    const handL = Math.sin(t * 7.2) * 3.5;
+    const handR = Math.cos(t * 7.2) * 3.5;
+    const baseX = pos.x;
+    const baseY = pos.y - 26;
+
+    // Signature neon aura ring beneath DJ
+    ctx.fillStyle = sig;
+    ctx.globalAlpha = 0.16 + beat * 0.12;
+    ctx.beginPath();
+    ctx.ellipse(baseX, baseY + 12, 18, 8, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+
+    // Torso / Jacket
+    ctx.fillStyle = av.outfit || '#0284c7';
+    ctx.beginPath();
+    ctx.roundRect(baseX - 8, baseY - 6 + headBob * 0.35, 16, 17, 5);
+    ctx.fill();
+    ctx.strokeStyle = sig;
+    ctx.lineWidth = 1.1;
+    ctx.stroke();
+
+    // Animated DJ hands over turntables
+    ctx.strokeStyle = av.skin || '#e8b99c';
+    ctx.lineWidth = 3;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(baseX - 7, baseY + 1);
+    ctx.lineTo(baseX - 13, baseY + 9 + handL * 0.5);
+    ctx.moveTo(baseX + 7, baseY + 1);
+    ctx.lineTo(baseX + 13, baseY + 9 + handR * 0.5);
+    ctx.stroke();
+
+    // Head with beat-synced bob
+    const headY = baseY - 13 + headBob;
+    ctx.fillStyle = av.skin || '#e8b99c';
+    ctx.beginPath();
+    ctx.arc(baseX, headY, 6.8, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Hair cap
+    ctx.fillStyle = av.hair || '#1b141a';
+    ctx.beginPath();
+    ctx.arc(baseX, headY - 2, 7.1, Math.PI, Math.PI * 2);
+    ctx.fill();
+
+    // Glowing signature headphones / LED visor
+    ctx.strokeStyle = sig;
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.arc(baseX, headY - 1, 7.8, Math.PI * 1.05, Math.PI * 1.95);
+    ctx.stroke();
+    ctx.fillStyle = sig;
+    ctx.fillRect(baseX - 9, headY - 2, 2.5, 5);
+    ctx.fillRect(baseX + 6.5, headY - 2, 2.5, 5);
+    if (av.accessory === 'acc_shades') {
+      ctx.fillStyle = sig;
+      ctx.fillRect(baseX - 5, headY - 1, 10, 2.4);
+    }
+
+    // Mini equalizer bars + floating note above DJ
+    const eqY = headY - 15;
+    for (let b = 0; b < 5; b++) {
+      const h = 3 + Math.abs(Math.sin(t * 8 + b * 1.3)) * (5 + beat * 4);
+      ctx.fillStyle = b % 2 === 0 ? sig : '#ff2eb8';
+      ctx.globalAlpha = 0.82;
+      ctx.fillRect(baseX - 10 + b * 4.5, eqY - h, 2.8, h);
+    }
+
+    // Soft periodic musical note spawn
+    if (Math.random() < 0.035 && this.app.particles) {
+      this.app.particles.spawnBeatNote(cx, cy, sig);
+    }
+
+    ctx.restore();
   }
 }

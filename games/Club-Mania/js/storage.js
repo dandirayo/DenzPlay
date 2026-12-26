@@ -70,7 +70,7 @@ export class SaveManager {
       goalsCompleted: Array.isArray(serialized.claimedMissions) ? serialized.claimedMissions.length : 0,
       goalsTotal,
       updatedAt: Date.now(),
-      gameVersion: '1.2.0',
+      gameVersion: '1.3.0',
     };
   }
 
@@ -268,6 +268,7 @@ export class SaveManager {
       dance: s.dance ? { ...s.dance, unlockedMoves: [...s.dance.unlockedMoves], choreography: [...s.dance.choreography] } : null,
       dayNumber: s.dayNumber || 1,
       dayTime: typeof s.dayTime === 'number' ? s.dayTime : 0,
+      clubTier: s.clubTier || 1,
       dailyLedger: s.dailyLedger ? { ...s.dailyLedger } : null,
       venues: s.venues ? { activeVenueId: s.venues.activeVenueId, unlockedVenueIds: [...s.venues.unlockedVenueIds] } : null,
       nightMode: s.nightMode ? { ...s.nightMode } : null,
@@ -305,7 +306,7 @@ export class SaveManager {
         DenzPlaySaveManager.saveGameEntry('club-mania', {
           state: data,
           summary,
-          version: '1.2.0',
+          version: '1.3.0',
         });
         this._flashSavedBadge();
       }
@@ -352,7 +353,7 @@ export class SaveManager {
         'version', 'cash', 'totalEarned', 'level', 'xp', 'rating', 'currentGenre',
         'placedItems', 'avatar', 'staffCounts', 'missionProgress', 'claimedMissions',
         'stats', 'famousBoard', 'reviews', 'regularMemories', 'artistRelations', 'dj', 'dance',
-        'dayNumber', 'dayTime', 'dailyLedger', 'venues', 'nightMode', 'muted', 'timestamp',
+        'dayNumber', 'dayTime', 'clubTier', 'dailyLedger', 'venues', 'nightMode', 'muted', 'timestamp',
       ]);
       const extra = {};
       for (const [k, v] of Object.entries(mig.data)) {

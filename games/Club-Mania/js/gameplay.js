@@ -343,15 +343,33 @@ export class GameplayManager {
     header.appendChild(skillRow);
     wrap.appendChild(header);
 
-    // 6 Pro DJs with Portrait Canvas, Hourly Rate ($/hr) & Hype Bonus
+    // Current vs Preview DJ Comparison Strip
+    const compareBar = document.createElement('div');
+    compareBar.className = 'dj-compare-bar';
+    const renderCompare = (previewDj) => {
+      const curName = activeDj ? `${activeDj.name} (+${activeDj.hypeBonus} Hype • ${activeDj.passiveLabel})` : 'Auto-Playlist (No Active DJ)';
+      const selName = previewDj ? `${previewDj.name} (+${previewDj.hypeBonus} Hype • ${previewDj.passiveLabel})` : 'Arahkan kursor / tap kartu DJ untuk bandingkan';
+      compareBar.innerHTML = `
+        <div><span class="meta-caption">CURRENT ON DECK:</span> <strong>${curName}</strong></div>
+        <div><span class="meta-caption">PREVIEW:</span> <strong style="color:${previewDj ? previewDj.color : '#00f0ff'}">${selName}</strong></div>
+      `;
+    };
+    renderCompare(null);
+    wrap.appendChild(compareBar);
+
+    // 6 Pro DJs with Portrait Canvas, Signature Aura, Hover Beat-Bounce & Hourly Rate ($/hr)
     for (const dj of PRO_DJS) {
       const isCurrent = activeDj && activeDj.id === dj.id;
       const card = document.createElement('div');
-      card.className = `dj-portrait-card${isCurrent ? ' ready' : ''}`;
+      card.className = `dj-portrait-card dj-showcase-card${isCurrent ? ' ready' : ''}`;
+      card.style.setProperty('--dj-accent', dj.color);
+      card.addEventListener('mouseenter', () => renderCompare(dj));
+      card.addEventListener('focusin', () => renderCompare(dj));
 
       const frame = document.createElement('div');
       frame.className = 'dj-portrait-frame';
       frame.style.borderColor = dj.color;
+      frame.style.boxShadow = `0 0 14px ${dj.color}44`;
       const c = document.createElement('canvas');
       c.width = 60;
       c.height = 60;
@@ -362,7 +380,7 @@ export class GameplayManager {
       info.className = 'list-card-info';
       info.innerHTML = `
         <div class="list-card-title" style="color:${dj.color}">${dj.name} <span class="meta-caption">&bull; ${dj.genre.toUpperCase()}</span></div>
-        <div class="list-card-sub"><strong style="color:#ff2eb8">+${dj.hypeBonus} Hype</strong> &bull; ${dj.passiveLabel} &bull; Ult: ${dj.ultimateName}</div>
+        <div class="list-card-sub"><strong style="color:#ff2eb8">+${dj.hypeBonus} Hype</strong> &bull; <span style="color:${dj.color}">${dj.passiveLabel}</span> &bull; Ult: ${dj.ultimateName}</div>
         <div class="list-card-rewards">$${dj.hourlyRate.toLocaleString()}/hr${isCurrent ? ` &bull; ON DECK (${remFmt})` : ''}</div>
       `;
 

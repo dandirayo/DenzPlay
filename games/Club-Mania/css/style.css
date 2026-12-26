@@ -2403,3 +2403,92 @@ textarea#save-json-area {
 #placement-bar .bar-label.is-over-budget {
   color: var(--neon-gold);
 }
+
+
+/* ======================================================
+   CLUB MANIA v1.3: EXPAND CLUB, DJ SHOWCASE & DEMO GATE
+   ====================================================== */
+
+.hud-expand-btn {
+  cursor: pointer;
+  border-color: rgba(0, 240, 255, 0.45);
+  background: rgba(0, 240, 255, 0.12);
+  color: var(--neon-cyan);
+  font-size: 0.78rem;
+}
+
+.hud-expand-btn:hover {
+  border-color: var(--neon-cyan);
+  background: rgba(0, 240, 255, 0.22);
+}
+
+.hud-demo-pill {
+  border-color: rgba(255, 166, 43, 0.65);
+  background: rgba(255, 166, 43, 0.16);
+  color: #ffd98a;
+  font-size: 0.78rem;
+  letter-spacing: 0.05em;
+}
+
+.dj-compare-bar {
+  display: grid;
+  gap: 4px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(10, 7, 26, 0.86);
+  border: 1px solid rgba(0, 240, 255, 0.28);
+  font-size: 0.82rem;
+}
+
+.dj-showcase-card {
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 180ms ease,
+    box-shadow 180ms ease;
+}
+
+.dj-showcase-card:hover {
+  transform: translateY(-3px);
+  border-color: var(--dj-accent, var(--neon-cyan)) !important;
+  box-shadow: 0 0 18px color-mix(in srgb, var(--dj-accent, #00f0ff) 32%, transparent);
+}
+
+.dj-showcase-card:hover .dj-portrait-frame canvas {
+  animation: djBeatBounce 520ms ease-in-out infinite;
+}
+
+@keyframes djBeatBounce {
+  0%, 100% { transform: translateY(0) scale(1); }
+  50% { transform: translateY(-3px) scale(1.06); }
+}
+
+.demo-gate-panel {
+  text-align: center;
+  max-width: 440px;
+}
+
+.demo-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 12px 0 16px;
+}
+
+.demo-stat {
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(0, 240, 255, 0.22);
+}
+
+.demo-stat span {
+  display: block;
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+.demo-stat strong {
+  display: block;
+  margin-top: 2px;
+  font-size: 0.96rem;
+  color: var(--text-primary);
+}

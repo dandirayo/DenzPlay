@@ -7,6 +7,7 @@ export const STORAGE_KEYS = {
   SAVES: 'denzplay_saves_v1',
   NEWS: 'denzplay_news_state_v1',
   OTP: 'denzplay_otp_v1',
+  DEMO_TEMP: 'denzplay_demo_temp_save',
 };
 
 const AVATAR_COLORS = ['#00F0FF', '#FF2E93', '#FFA62B', '#39FF14', '#A855F7', '#38BDF8'];
@@ -197,7 +198,7 @@ export const DenzPlayAuth = {
 
     let migrated = false;
     if (migrateGuest) {
-      migrated = DenzPlaySaveManager.migrateGuestToUser(id);
+      migrated = DenzPlaySaveManager.migrateDemoOrGuestToUser(id);
     }
 
     const otp = await this.requestEmailVerification(id, true);
@@ -237,7 +238,9 @@ export const DenzPlayAuth = {
       quickAccounts,
     });
 
-    return { ok: true, user };
+    // Automatically carry over temporary Demo progress if the account has no save yet
+    const migratedDemo = DenzPlaySaveManager.migrateDemoToUser(user.id);
+    return { ok: true, user, migratedDemo };
   },
 
   quickLogin(userId) {
@@ -398,6 +401,53 @@ export const DenzPlaySaveManager = {
       delete saves[slotId][gameId];
       writeJson(STORAGE_KEYS.SAVES, saves);
     }
+  },
+
+  saveDemoTemp(gameId, { state, summary, version = '1.3.0' }) {
+    const now = Date.now();
+    const entry = {
+      gameId,
+      ...(state || {}),
+      _summary: {
+        ...(summary || {}),
+        updatedAt: now,
+        gameVersion: version,
+      },
+      updatedAt: now,
+      version,
+    };
+    return writeJson(STORAGE_KEYS.DEMO_TEMP, entry) ? entry : null;
+  },
+
+  getDemoTemp(gameId = 'club-mania') {
+    const entry = readJson(STORAGE_KEYS.DEMO_TEMP, null);
+    if (!entry || (entry.gameId && entry.gameId !== gameId)) return null;
+    return entry;
+  },
+
+  clearDemoTemp() {
+    if (!hasStorage()) return;
+    try { localStorage.removeItem(STORAGE_KEYS.DEMO_TEMP); } catch { /* ignore */ }
+  },
+
+  migrateDemoToUser(userId, gameId = 'club-mania') {
+    if (!userId || userId === 'guest') return false;
+    const demoEntry = this.getDemoTemp(gameId);
+    if (!demoEntry) return false;
+    const saves = this.getAllSaves();
+    if (!saves[userId]) saves[userId] = {};
+    if (!saves[userId][gameId]) {
+      saves[userId][gameId] = { ...demoEntry, migratedFromDemoAt: Date.now() };
+      writeJson(STORAGE_KEYS.SAVES, saves);
+    }
+    this.clearDemoTemp();
+    return true;
+  },
+
+  migrateDemoOrGuestToUser(userId, gameId = 'club-mania') {
+    const demoMigrated = this.migrateDemoToUser(userId, gameId);
+    const guestMigrated = this.migrateGuestToUser(userId, gameId);
+    return demoMigrated || guestMigrated;
   },
 
   migrateGuestToUser(userId, gameId = 'club-mania') {

@@ -20,7 +20,7 @@ import { DanceManager, getDefaultDanceState } from './danceSystem.js';
 import { VenueManager, getDefaultVenueState } from './venueSystem.js';
 import { APP_VERSION, CHANGELOG } from './version.js';
 import { MenuBackdropRenderer } from './menuBackdrop.js';
-import { DenzPlaySaveManager, launchMicroConfetti } from '../../../shared/denzplay-bridge.js';
+import { DenzPlayAuth, DenzPlaySaveManager, launchMicroConfetti } from '../../../shared/denzplay-bridge.js';
 
 class NightclubApp {
   constructor() {
@@ -102,6 +102,7 @@ class NightclubApp {
       venues: getDefaultVenueState(),
       dayNumber: 1,
       dayTime: 0,
+      clubTier: 1,
       dailyLedger: { grossIncome: 0, staffWages: 0, djFees: 0 },
       missionProgress: {},
       claimedMissions: [],
@@ -185,6 +186,15 @@ class NightclubApp {
       }
       this.state.dayNumber = typeof saved.dayNumber === 'number' && saved.dayNumber >= 1 ? saved.dayNumber : 1;
       this.state.dayTime = typeof saved.dayTime === 'number' && saved.dayTime >= 0 ? saved.dayTime : 0;
+      if (typeof saved.clubTier === 'number' && CONFIG.CLUB_TIERS[saved.clubTier]) {
+        this.state.clubTier = saved.clubTier;
+      } else {
+        const t1 = CONFIG.CLUB_TIERS[1];
+        const hasOuter = (saved.placedItems || []).some(
+          (i) => i.gx < t1.minX || i.gy < t1.minY || i.gx + (i.w || 1) - 1 > t1.maxX || i.gy + (i.h || 1) - 1 > t1.maxY,
+        );
+        this.state.clubTier = hasOuter ? 3 : 1;
+      }
       if (saved.dailyLedger && typeof saved.dailyLedger === 'object') {
         this.state.dailyLedger = {
           grossIncome: saved.dailyLedger.grossIncome || 0,
@@ -247,16 +257,17 @@ class NightclubApp {
       this.audio.setGenre(this.state.currentGenre);
       this.audio.setMuted(Boolean(saved.muted));
     } else {
+      // Tier 1 Starter: Mini Lounge (6x6: gx 0..5, gy 2..7)
+      this.state.clubTier = 1;
       const starter = [
-        ['dj_booth_basic', 5, 1, 0],
-        ['bar_classic', 9, 2, 0],
-        ['dance_tile', 5, 4, 0],
-        ['dance_tile', 6, 4, 0],
-        ['dance_tile', 5, 5, 0],
-        ['dance_tile', 6, 5, 0],
-        ['speaker_stack', 4, 1, 0],
-        ['speaker_stack', 7, 1, 0],
-        ['sofa_lounge', 8, 7, 0],
+        ['dj_booth_basic', 2, 2, 0],
+        ['bar_classic', 4, 3, 0],
+        ['dance_tile', 2, 4, 0],
+        ['dance_tile', 3, 4, 0],
+        ['dance_tile', 2, 5, 0],
+        ['dance_tile', 3, 5, 0],
+        ['speaker_stack', 1, 2, 0],
+        ['speaker_stack', 4, 2, 0],
       ];
       this.state.placedItems = starter.map(([id, gx, gy, rot]) => this.build.createInstance(id, gx, gy, rot));
       this.audio.setGenre('house');
@@ -599,6 +610,57 @@ class NightclubApp {
       this._refreshMainMenu();
       document.getElementById('main-menu-overlay').classList.remove('hidden');
       this.menuBackdrop.start();
+    });
+
+    // Expand Club button (HUD + Build Edit bar)
+    document.getElementById('btn-expand-club')?.addEventListener('click', () => this.openExpandModal());
+    document.getElementById('btn-edit-expand')?.addEventListener('click', () => this.openExpandModal());
+
+    // Demo Mode initialization (5-min / Day 1 / LV 2 gate for unauthenticated visitors)
+    this.demoDurationSec = 300;
+    this.demoRemainingSec = 300;
+    this.demoGateTriggered = false;
+    this.isDemoMode = !DenzPlayAuth.getCurrentUser();
+    this._syncDemoHud();
+
+    const triggerAuthFromDemo = (mode) => {
+      const data = this.storage.serialize();
+      const summary = this.storage.buildDenzPlaySummary(data);
+      DenzPlaySaveManager.saveDemoTemp('club-mania', { state: data, summary, version: '1.3.0' });
+      try {
+        if (window.self !== window.top && window.parent) {
+          window.parent.postMessage({ type: 'DENZPLAY_DEMO_GATE_AUTH', mode, gameId: 'club-mania', summary }, '*');
+          return;
+        }
+      } catch { /* fallback below */ }
+      window.location.href = `../../index.html#auth-${mode}`;
+    };
+
+    document.getElementById('btn-demo-login')?.addEventListener('click', () => triggerAuthFromDemo('login'));
+    document.getElementById('btn-demo-register')?.addEventListener('click', () => triggerAuthFromDemo('register'));
+
+    const unlockFromAuth = () => {
+      if (!DenzPlayAuth.getCurrentUser()) return;
+      this.isDemoMode = false;
+      this.demoGateTriggered = false;
+      document.getElementById('modal-demo-gate')?.classList.add('hidden');
+      this._syncDemoHud();
+      this.storage.save(true);
+      this.engine.isPaused = false;
+      this.audio.setPaused(false);
+      launchMicroConfetti({ count: 32 });
+      this.showToast('Akun terhubung! Progres demo tersimpan — main tanpa batas!', 'toast-green', 3400);
+    };
+
+    window.addEventListener('message', (e) => {
+      if (e.data && e.data.type === 'DENZPLAY_AUTH_UNLOCKED') {
+        unlockFromAuth();
+      }
+    });
+    window.addEventListener('storage', () => {
+      if (this.isDemoMode && DenzPlayAuth.getCurrentUser()) {
+        unlockFromAuth();
+      }
     });
 
     // Top controls
@@ -1082,9 +1144,123 @@ class NightclubApp {
     }, duration);
   }
 
+  openExpandModal() {
+    this.closeAllOverlays();
+    this.renderExpandModal();
+    document.getElementById('modal-expand-club')?.classList.remove('hidden');
+    this.audio.sfxClick();
+  }
+
+  renderExpandModal() {
+    const list = document.getElementById('expand-tiers-list');
+    if (!list) return;
+    const curTier = this.state.clubTier || 1;
+    list.innerHTML = '';
+
+    for (const tierNum of [1, 2, 3]) {
+      const def = CONFIG.CLUB_TIERS[tierNum];
+      const unlocked = curTier >= tierNum;
+      const isNext = tierNum === curTier + 1;
+      const meetsLv = (this.state.level || 1) >= def.reqLevel;
+      const meetsCash = (this.state.cash || 0) >= def.cost;
+
+      const card = document.createElement('div');
+      card.className = `list-card${unlocked ? ' ready' : ''}`;
+      card.innerHTML = `
+        <div class="list-card-info">
+          <div class="list-card-title">Tier ${def.tier}: ${def.name} <span class="meta-caption">(${def.size}×${def.size} tile &bull; Maks ${def.maxGuests} Tamu)</span></div>
+          <div class="list-card-sub">${def.desc}</div>
+          <div class="list-card-rewards">${def.cost === 0 ? 'Starter Room' : `Syarat: LV ${def.reqLevel} &bull; Biaya: $${def.cost.toLocaleString()}`}</div>
+        </div>
+      `;
+
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      if (unlocked) {
+        btn.className = 'btn btn-cyan btn-sm';
+        btn.disabled = true;
+        btn.textContent = curTier === tierNum ? 'ACTIVE' : 'UNLOCKED';
+      } else if (isNext) {
+        btn.className = 'btn btn-green btn-sm';
+        btn.disabled = !(meetsLv && meetsCash);
+        btn.textContent = !meetsLv ? `LOCKED (LV ${def.reqLevel})` : `EXPAND $${def.cost.toLocaleString()}`;
+        btn.addEventListener('click', () => {
+          if (this.build.expandClub()) this.renderExpandModal();
+        });
+      } else {
+        btn.className = 'btn btn-ghost btn-sm';
+        btn.disabled = true;
+        btn.textContent = `BUTUH TIER ${tierNum - 1}`;
+      }
+      card.appendChild(btn);
+      list.appendChild(card);
+    }
+  }
+
+  _syncDemoHud() {
+    const pill = document.getElementById('hud-demo-pill');
+    if (!pill) return;
+    if (!this.isDemoMode) {
+      pill.classList.add('hidden');
+      return;
+    }
+    pill.classList.remove('hidden');
+    const rem = Math.max(0, Math.ceil(this.demoRemainingSec));
+    const mm = String(Math.floor(rem / 60)).padStart(2, '0');
+    const ss = String(rem % 60).padStart(2, '0');
+    pill.textContent = `DEMO • ${mm}:${ss}`;
+  }
+
+  _checkDemoGate(dt) {
+    if (!this.isDemoMode || this.demoGateTriggered || this.inMainMenu) return;
+    this.demoRemainingSec = Math.max(0, this.demoRemainingSec - dt);
+    this._syncDemoHud();
+
+    let reason = '';
+    if (this.demoRemainingSec <= 0) {
+      reason = 'Waktu bermain Free Demo 5 menit telah selesai.';
+    } else if ((this.state.level || 1) >= 2) {
+      reason = 'Selamat! Kamu sudah mencapai Level 2 di Free Demo.';
+    } else if ((this.state.dayNumber || 1) >= 2) {
+      reason = 'Day 1 selesai! Kamu siap melanjutkan ekspansi club.';
+    }
+    if (!reason) return;
+
+    this.demoGateTriggered = true;
+    const data = this.storage.serialize();
+    const summary = this.storage.buildDenzPlaySummary(data);
+    DenzPlaySaveManager.saveDemoTemp('club-mania', { state: data, summary, version: '1.3.0' });
+    this.storage.save(true);
+
+    this.engine.isPaused = true;
+    this.audio.setPaused(true);
+    this.closeAllOverlays();
+
+    const reasonEl = document.getElementById('demo-gate-reason');
+    const sumEl = document.getElementById('demo-gate-summary');
+    if (reasonEl) {
+      reasonEl.textContent = `${reason} Login atau buat akun gratis DenzPlay untuk menyimpan progres ini dan lanjut main tanpa batas.`;
+    }
+    if (sumEl) {
+      sumEl.innerHTML = `
+        <div class="demo-stat"><span>Club</span><strong>${summary.clubName}</strong></div>
+        <div class="demo-stat"><span>Level</span><strong>LV ${summary.level}</strong></div>
+        <div class="demo-stat"><span>Cash</span><strong>$${Math.floor(summary.cash).toLocaleString()}</strong></div>
+        <div class="demo-stat"><span>Day</span><strong>Day ${summary.day}</strong></div>
+      `;
+    }
+    document.getElementById('modal-demo-gate')?.classList.remove('hidden');
+  }
+
   updateHud() {
     const needed = xpNeededForLevel(this.state.level);
     const pct = Math.min(100, Math.round((this.state.xp / needed) * 100));
+
+    const tierLabel = document.getElementById('hud-tier-label');
+    if (tierLabel) {
+      const t = this.state.clubTier || 1;
+      tierLabel.textContent = t >= 3 ? 'T3 • MAX' : `T${t} • Expand`;
+    }
 
     document.getElementById('club-rating').textContent = `★ ${this.state.rating.toFixed(1)}`;
     const titleEl = document.querySelector('.club-title');
@@ -1123,6 +1299,7 @@ class NightclubApp {
     this.progression.update(dt);
     this.particles.update(dt);
     this.storage.update(dt);
+    this._checkDemoGate(dt);
 
     // Sandbox Day Cycle (21:00 -> 04:00) & Hourly Staff Payroll (every 45s)
     if (!this.nightMode.isActive() && !this.dayReportOpen) {

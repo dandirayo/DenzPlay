@@ -163,36 +163,102 @@ export class ParticleSystem {
 
   renderSpotlights(ctx, state) {
     const t = state.time || 0;
-    const speed = state.hypeDropActive || state.isRaveRush ? 2.1 : 0.7;
+    const beat = state.beatIntensity || 0;
+    const clubTier = this.app?.state?.clubTier || 3;
+    const tierDef = CONFIG.CLUB_TIERS?.[clubTier] || { minX: 0, minY: 0, maxX: 13, maxY: 13, tier: 3 };
+    const speed = state.hypeDropActive || state.isRaveRush ? 1.35 : 0.45;
     const genreColor = state.genreColor || '#00f0ff';
-    const colors = state.isRaveRush
-      ? ['#ff2eb8', '#00f0ff', '#ffd700']
-      : [genreColor, '#ff2eb8', '#ffd700'];
+    const beamPalette = state.isRaveRush
+      ? ['#ff2eb8', '#00f0ff', '#a855f7']
+      : [genreColor, '#ff2eb8', '#a855f7'];
 
     ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
-    const origins = [
-      { x: -240, y: 120 },
-      { x: 0, y: 20 },
-      { x: 240, y: 120 },
-    ];
-    for (let i = 0; i < 3; i++) {
-      const o = origins[i];
-      const swing = Math.sin(t * speed + i * 2.1) * 145;
-      const targetX = swing;
-      const targetY = 260 + Math.cos(t * speed * 0.7 + i) * 70;
-      const grad = ctx.createLinearGradient(o.x, o.y, targetX, targetY);
-      const alpha = state.hypeDropActive ? 0.2 : 0.11;
-      grad.addColorStop(0, this._hexAlpha(colors[i], alpha));
-      grad.addColorStop(1, this._hexAlpha(colors[i], 0));
-      ctx.fillStyle = grad;
+    ctx.globalCompositeOperation = 'screen';
+
+    // Helper: soft feathered radial pool on floor (no harsh edges, zero heavy blur)
+    const drawSoftPool = (wx, wy, rx, ry, hex, coreAlpha) => {
+      ctx.save();
+      ctx.translate(wx, wy);
+      ctx.scale(1, ry / rx);
+      const rg = ctx.createRadialGradient(0, 0, 0, 0, 0, rx);
+      rg.addColorStop(0, this._hexAlpha(hex, coreAlpha));
+      rg.addColorStop(0.52, this._hexAlpha(hex, coreAlpha * 0.44));
+      rg.addColorStop(1, this._hexAlpha(hex, 0));
+      ctx.fillStyle = rg;
       ctx.beginPath();
-      ctx.moveTo(o.x, o.y);
-      ctx.lineTo(targetX - 65, targetY);
-      ctx.lineTo(targetX + 65, targetY);
+      ctx.arc(0, 0, rx, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    };
+
+    // ZONE 1: Dance Floor Soft Crossing Moving Beams (Tier 1: 1 beam, Tier 2: 2 beams, Tier 3: 3 beams)
+    const centerGx = (tierDef.minX + tierDef.maxX) * 0.5;
+    const centerGy = (tierDef.minY + tierDef.maxY) * 0.5;
+    const danceCenter = gridToWorld(centerGx, centerGy);
+    const beamCount = Math.min(3, Math.max(1, tierDef.tier || 3));
+    const mountLeft = gridToWorld(tierDef.minX + 0.5, tierDef.minY + 0.5);
+    const mountRight = gridToWorld(tierDef.maxX - 0.5, tierDef.minY + 0.5);
+    const mountMid = gridToWorld(centerGx, tierDef.minY);
+    const mounts = [
+      { x: mountLeft.x, y: mountLeft.y - 78 },
+      { x: mountRight.x, y: mountRight.y - 78 },
+      { x: mountMid.x, y: mountMid.y - 84 },
+    ];
+
+    for (let i = 0; i < beamCount; i++) {
+      const m = mounts[i];
+      const swayX = Math.sin(t * speed + i * 2.1) * (58 + tierDef.tier * 22);
+      const swayY = Math.cos(t * speed * 0.72 + i * 1.4) * (24 + tierDef.tier * 10);
+      const tx = danceCenter.x + swayX;
+      const ty = danceCenter.y + swayY;
+      const col = beamPalette[i % beamPalette.length];
+      const coreAlpha = state.hypeDropActive ? 0.21 : 0.16;
+
+      // Soft feathered beam cone
+      const lg = ctx.createLinearGradient(m.x, m.y, tx, ty);
+      lg.addColorStop(0, this._hexAlpha(col, coreAlpha * 0.85));
+      lg.addColorStop(0.55, this._hexAlpha(col, coreAlpha * 0.38));
+      lg.addColorStop(1, this._hexAlpha(col, 0));
+      ctx.fillStyle = lg;
+      ctx.beginPath();
+      ctx.moveTo(m.x, m.y);
+      ctx.lineTo(tx - 52, ty);
+      ctx.lineTo(tx + 52, ty);
       ctx.closePath();
       ctx.fill();
+
+      // Soft feathered floor spotlight pool where the beam lands
+      drawSoftPool(tx, ty, 58, 29, col, coreAlpha);
     }
+
+    // ZONE 2: DJ Booth Ambient Backlight (pulses gently to beat in active DJ's color)
+    const booth = this.app?.build?.getDjBooth?.();
+    if (booth) {
+      const djColor = this.app?.dj?.getActiveDj?.()?.color || genreColor;
+      const bp = gridToWorld(booth.gx + booth.w * 0.5, booth.gy + booth.h * 0.5);
+      const washR = 54 + (tierDef.tier || 1) * 14;
+      drawSoftPool(bp.x, bp.y - 24, washR, washR * 0.62, djColor, 0.14 + beat * 0.08);
+    }
+
+    // ZONE 3: CLUB Entrance Soft Welcome Downlight (gentle breathing cyan-white)
+    const doorPos = gridToWorld(CONFIG.ENTRANCE_TILE.gx + 0.35, CONFIG.ENTRANCE_TILE.gy + 0.45);
+    const breathe = 0.12 + Math.sin(t * 1.6) * 0.03;
+    drawSoftPool(doorPos.x, doorPos.y, 44, 24, '#aef6ff', breathe);
+
+    // ZONE 4: Bar & VIP Lounge Warm Accent Pool Lights (Tier 2 & Tier 3, cozy opacity <= 0.12)
+    if ((tierDef.tier || 1) >= 2 && Array.isArray(this.app?.state?.placedItems)) {
+      let accentCount = 0;
+      for (const item of this.app.state.placedItems) {
+        if (accentCount >= 2) break;
+        if (item.category === 'bars' || item.category === 'vip' || item.id === 'sofa_lounge' || item.id === 'sofa_cyber') {
+          const ip = gridToWorld(item.gx + item.w * 0.5, item.gy + item.h * 0.5);
+          const warmCol = item.category === 'bars' ? '#ffa62b' : '#b784ff';
+          drawSoftPool(ip.x, ip.y - 4, 48, 25, warmCol, 0.11);
+          accentCount++;
+        }
+      }
+    }
+
     ctx.restore();
   }
 

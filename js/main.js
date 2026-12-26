@@ -244,6 +244,13 @@ function initRouter() {
 
   const initial = resolvePageFromHash(window.location.hash);
   navigateToPage(initial, { updateHash: false, skipAnim: true });
+
+  const rawHash = window.location.hash.replace(/^#/, '').toLowerCase();
+  if (rawHash === 'auth-login') {
+    openAuthDialog('login');
+  } else if (rawHash === 'auth-register') {
+    openAuthDialog('register');
+  }
 }
 
 // ======================================================
@@ -591,6 +598,20 @@ function renderPlayerProgressHub() {
 function refreshAccountUI() {
   renderAuthNavbar();
   renderPlayerProgressHub();
+  const isLoggedIn = Boolean(DenzPlayAuth.getCurrentUser());
+  document.querySelectorAll('[data-play-featured]').forEach((btn) => {
+    if (btn.closest('.progress-hub-card')) return;
+    btn.textContent = isLoggedIn ? 'Play Club Mania' : 'Play Free Demo';
+  });
+}
+
+function notifyPlayerFrameAuthUnlocked(user) {
+  try {
+    const frame = document.getElementById('player-frame');
+    if (frame?.contentWindow) {
+      frame.contentWindow.postMessage({ type: 'DENZPLAY_AUTH_UNLOCKED', user }, '*');
+    }
+  } catch { /* ignore */ }
 }
 
 function setAuthTab(mode) {
@@ -730,6 +751,7 @@ function initAuthModals() {
     if (res.ok) {
       authDialog?.close();
       refreshAccountUI();
+      notifyPlayerFrameAuthUnlocked(res.user);
       playTone(680, 0.08, 'sine', 0.05);
       showStatusToast(`Welcome back, ${res.user.username}!`);
     }
@@ -759,8 +781,13 @@ function initAuthModals() {
     }
     authDialog?.close();
     refreshAccountUI();
+    notifyPlayerFrameAuthUnlocked(res.user);
     playTone(720, 0.09, 'sine', 0.05);
-    showStatusToast(`Login berhasil! Selamat datang, ${res.user.username}.`);
+    showStatusToast(
+      res.migratedDemo
+        ? `Login berhasil! Progres Demo disimpan ke akun ${res.user.username}.`
+        : `Login berhasil! Selamat datang, ${res.user.username}.`,
+    );
   });
 
   // Register submit
@@ -779,11 +806,12 @@ function initAuthModals() {
     }
     authDialog?.close();
     refreshAccountUI();
+    notifyPlayerFrameAuthUnlocked(res.user);
     launchMicroConfetti({ count: 28 });
     playPortalChime();
     showStatusToast(
       res.migrated
-        ? `Akun ${res.user.username} dibuat & progress Guest dipindahkan!`
+        ? `Akun ${res.user.username} dibuat & progress Demo/Guest dipindahkan!`
         : `Akun ${res.user.username} berhasil dibuat!`,
     );
     openVerifyDialog(false, res.otp);
@@ -1057,6 +1085,8 @@ function initPlayerModal() {
     if (!msg || typeof msg !== 'object') return;
     if (msg.type === 'DENZPLAY_PROGRESS_SYNC') {
       renderPlayerProgressHub();
+    } else if (msg.type === 'DENZPLAY_DEMO_GATE_AUTH') {
+      openAuthDialog(msg.mode === 'register' ? 'register' : 'login');
     } else if (msg.type === 'DENZPLAY_EXIT_GAME') {
       closeModal();
       navigateToPage('profile');

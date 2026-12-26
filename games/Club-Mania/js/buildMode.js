@@ -310,7 +310,8 @@ export class BuildManager {
   }
 
   canPlaceFloorAt(tx, ty) {
-    if (tx < 0 || ty < 0 || tx >= CONFIG.GRID_SIZE || ty >= CONFIG.GRID_SIZE) return false;
+    const b = this.getActiveTierDef();
+    if (tx < b.minX || ty < b.minY || tx > b.maxX || ty > b.maxY) return false;
     return this.isValidPlacement({ gx: tx, gy: ty, w: 1, h: 1, isFloor: true, movingUid: null });
   }
 
@@ -512,13 +513,58 @@ export class BuildManager {
     return matches[0];
   }
 
+  getActiveTierDef() {
+    const tier = this.app.state?.clubTier;
+    return CONFIG.CLUB_TIERS[tier] || CONFIG.CLUB_TIERS[3];
+  }
+
+  expandClub() {
+    const curTier = this.app.state.clubTier || 1;
+    const nextTier = curTier + 1;
+    const nextDef = CONFIG.CLUB_TIERS[nextTier];
+    if (!nextDef) {
+      this.app.showToast('Club sudah mencapai ukuran maksimal (Grand Nightclub)!', 'toast-gold');
+      return false;
+    }
+    if ((this.app.state.level || 1) < nextDef.reqLevel) {
+      this.app.audio.sfxError();
+      this.app.showToast(`Butuh Level ${nextDef.reqLevel} untuk ekspansi ke ${nextDef.name}.`, 'toast-error');
+      return false;
+    }
+    if ((this.app.state.cash || 0) < nextDef.cost) {
+      this.app.audio.sfxError();
+      this.app.showToast(`Butuh $${nextDef.cost.toLocaleString()} untuk ekspansi ke ${nextDef.name}.`, 'toast-error');
+      return false;
+    }
+
+    this.app.state.cash -= nextDef.cost;
+    this.app.state.clubTier = nextTier;
+    this.recomputeStats();
+    this.app.pathfinder?.rebuildGrid(this.app.state.placedItems);
+    if (this.app.engine) {
+      this.app.engine._floorCache = { key: null, canvas: null, ox: 0, oy: 0 };
+      this.app.engine.expandPulseTimer = 1.4;
+      this.app.engine.fitCameraToViewport(true);
+    }
+    const cx = (nextDef.minX + nextDef.maxX) / 2;
+    const cy = (nextDef.minY + nextDef.maxY) / 2;
+    this.app.particles?.spawnConfetti(cx, cy, 46);
+    this.app.particles?.spawnFloatingText(cx, cy, `EXPANDED: ${nextDef.name.toUpperCase()}!`, '#00f0ff', -68);
+    this.app.audio?.sfxLevelUp();
+    this.app.showToast(`Ruangan diperluas ke ${nextDef.name} (${nextDef.size}×${nextDef.size}, maks ${nextDef.maxGuests} tamu)!`, 'toast-green', 3400);
+    this.app.updateHud();
+    this.app.storage?.save(true);
+    return true;
+  }
+
   isValidPlacement(ghost) {
     if (!ghost) return false;
+    const b = this.getActiveTierDef();
     if (
-      ghost.gx < 0 ||
-      ghost.gy < 0 ||
-      ghost.gx + ghost.w > CONFIG.GRID_SIZE ||
-      ghost.gy + ghost.h > CONFIG.GRID_SIZE
+      ghost.gx < b.minX ||
+      ghost.gy < b.minY ||
+      ghost.gx + ghost.w - 1 > b.maxX ||
+      ghost.gy + ghost.h - 1 > b.maxY
     ) {
       return false;
     }
@@ -784,7 +830,8 @@ export class BuildManager {
 
   recomputeStats() {
     let hype = 0;
-    let cap = CONFIG.BASE_CAPACITY;
+    const tierDef = this.getActiveTierDef();
+    let cap = tierDef ? tierDef.maxGuests : CONFIG.BASE_CAPACITY;
     let djCount = 0;
     let barCount = 0;
     let sofaCount = 0;
