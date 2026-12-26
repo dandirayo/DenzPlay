@@ -1,26 +1,16 @@
-# DenzGames — Web Game Studio & Portal
+# DENZPLAY — Indie Game Studio & Web Arcade Portal
 
-**DenzGames** adalah studio game web independen karya Dandi Prayogatama. Seluruh koleksi game aktif kini **100% berbasis web** (langsung dimainkan di browser HP, tablet, maupun desktop tanpa Windows launcher).
+**DenzPlay** (`dandirayo/DenzGames`) adalah company profile & web game portal bergaya cyberpunk-arcade untuk studio game independen karya **Dandi Prayogatama** — **100% berbasis web**, tanpa Windows launcher.
 
-## Struktur Repository
+## Fitur Utama
 
-```text
-DenzGames/
-├── index.html          # Web Company Profile & Playable Game Portal
-├── css/style.css       # Design system responsif (Light & Dark Mode)
-├── js/main.js          # Loader katalog & player modal (<dialog>)
-├── manifest/games.json # Katalog game web aktif & arsip karya klasik
-├── games/
-│   └── Club-Mania/     # Game HTML5 / Canvas 2D aktif (v1.2.0)
-├── archive/            # Arsip ZIP 5 game Unity legacy
-└── server.mjs          # Server statis Node.js (0 dependensi, port 8085)
-```
-
-## Game Web Aktif
-
-| Game | Versi | Engine | Jalankan |
-|---|---|---|---|
-| **Club Mania** | `1.2.0` | HTML5 / Canvas 2D | `games/Club-Mania/index.html` |
+- **Interactive "Click to Enter" Portal Hero**: Marquee neon **DENZPLAY / INDIE GAME STUDIO**, lentera menyala, siluet gamer, efek parallax mouse, dan animasi pintu terbuka menuju *The Arcade Floor*.
+- **Sticky Glassmorphic Navbar**: Navigasi cepat, tombol **SFX Toggle** (Web Audio API, muted by default), dan tombol CTA **Play Club Mania**.
+- **The Arcade Floor (`js/games-data.js`)**:
+  - Flagship live: **Club Mania v1.2.0** lengkap dengan carousel preview 3 venue asli (`Atap Arunika`, `Dermaga Kaca`, `Peron Senja`) dan modal live player (`<dialog>`) + tombol layar penuh.
+  - 3 *Locked Arcade Cabinets* (*Project #02*, *#03*, *#04*) dengan progress bar & glitch hover.
+- **Studio Pillars, About & Interactive Roadmap** (`Phase 1 Live` → `Phase 2 Next` → `Phase 3 TBA`).
+- **Easter Egg**: Klik logo **DENZPLAY** 5× atau masukkan **Konami Code** (`↑↑↓↓←→←→BA`) untuk mode *Arcade Overdrive* & konfeti neon.
 
 ## Menjalankan Secara Lokal
 
@@ -28,4 +18,4 @@ DenzGames/
 node server.mjs
 ```
 
-Buka `http://127.0.0.1:8085` di browser (atau deploy langsung folder root ini ke GitHub Pages / Caddy VPS).
+Buka `http://127.0.0.1:8085` (atau `http://<IP-LAN>:8085` dari HP di Wi-Fi yang sama).

@@ -1,216 +1,315 @@
 <!doctype html>
-<html lang="id">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta
       name="description"
-      content="DenzGames — Studio game web independen oleh Dandi Prayogatama. Mainkan Club Mania dan jelajahi katalog karya langsung di browser tanpa launcher."
+      content="DenzPlay — Independent web game studio crafting stylized neon-arcade experiences. Play Club Mania right in your browser."
     />
-    <title>DenzGames — Web Game Studio &amp; Portal</title>
+    <title>DENZPLAY — Indie Game Studio</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=Orbitron:wght@700;800;900&family=Plus+Jakarta+Sans:wght@400;600;700&display=swap"
+      rel="stylesheet"
+    />
     <link rel="stylesheet" href="css/style.css" />
   </head>
   <body>
-    <a href="#main" class="skip-link">Lewati ke konten utama</a>
+    <a href="#arcade-floor" class="skip-link">Skip to DenzPlay Arcade Floor</a>
 
+    <canvas id="ambient-canvas" aria-hidden="true"></canvas>
+    <canvas id="confetti-canvas" aria-hidden="true"></canvas>
+
+    <!-- Sticky Glassmorphic Navigation -->
     <header class="site-header">
       <div class="container header-inner">
-        <a href="#" class="brand">
-          <span class="brand-mark" aria-hidden="true">DG</span>
-          <span>DenzGames</span>
-        </a>
-        <nav class="nav-links" aria-label="Navigasi utama">
-          <a href="#games">Game Web</a>
-          <a href="#about">Tentang Studio</a>
-          <a href="#archive">Arsip Karya</a>
-          <a href="#contact">Kontak</a>
-        </nav>
-        <button type="button" id="theme-toggle" class="theme-btn" aria-label="Ganti tema gelap atau terang">
-          Mode Gelap
+        <button type="button" id="logo-easter-btn" class="brand-btn" aria-label="DenzPlay Studio Home">
+          <span class="brand-icon" aria-hidden="true">
+            <!-- Pixel-Gamepad SVG -->
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+              <rect x="3" y="8" width="18" height="9" rx="3" stroke="#00F0FF" stroke-width="2" />
+              <path d="M8 10.5V14.5M6 12.5H10" stroke="#FF2E93" stroke-width="2" stroke-linecap="square" />
+              <circle cx="15.5" cy="11.5" r="1.2" fill="#FFA62B" />
+              <circle cx="17.8" cy="13.5" r="1.2" fill="#00F0FF" />
+            </svg>
+          </span>
+          <span class="brand-wordmark">DENZPLAY</span>
         </button>
+
+        <nav class="nav-links" aria-label="Primary navigation">
+          <a href="#home">Home</a>
+          <a href="#arcade-floor">Games</a>
+          <a href="#about">About</a>
+          <a href="#roadmap">Roadmap</a>
+          <a href="#contact">Contact</a>
+        </nav>
+
+        <div class="header-actions">
+          <button type="button" id="sfx-toggle" class="sfx-btn" aria-pressed="false" aria-label="Toggle arcade sound effects">
+            <span id="sfx-icon" aria-hidden="true">🔇</span>
+            <span class="sfx-label">SFX Off</span>
+          </button>
+          <button type="button" class="btn btn-neon btn-sm" data-play-featured>
+            Play Club Mania
+          </button>
+        </div>
       </div>
     </header>
 
-    <main id="main">
-      <section class="hero" aria-labelledby="hero-title">
-        <div class="container hero-grid">
-          <div>
-            <p class="eyebrow">
-              <span class="dot-live" aria-hidden="true"></span>
-              Indie Web Game Studio · 100% Browser-Based
-            </p>
-            <h1 id="hero-title">Game web yang langsung dimainkan, tanpa launcher.</h1>
-            <p class="hero-lead">
-              DenzGames adalah studio game independen karya Dandi Prayogatama. Seluruh game aktif dirancang berjalan
-              mulus langsung di browser HP, tablet, maupun desktop tanpa perlu mengunduh installer.
-            </p>
-            <div class="hero-actions">
-              <button type="button" class="btn btn-primary" data-play-game="club-mania">
-                Mainkan Club Mania
-              </button>
-              <a href="#games" class="btn btn-outline">Lihat Katalog</a>
+    <!-- Interactive Hero Entrance ("Click to Enter" Portal) -->
+    <section id="home" class="portal-hero" aria-label="DenzPlay Studio Entrance">
+      <div class="portal-stage" id="portal-stage">
+        <div class="marquee">
+          <h1 class="marquee-title">DENZPLAY</h1>
+          <p class="marquee-sub">INDIE GAME STUDIO</p>
+        </div>
+
+        <div class="storefront">
+          <div class="side-banners left" aria-hidden="true">
+            <span class="neon-sign magenta">NEW RELEASE: CLUB MANIA</span>
+            <span class="neon-sign cyan">ORIGINAL GAMES</span>
+          </div>
+
+          <div class="doorway-wrap">
+            <div class="lantern" aria-hidden="true">
+              <span class="lantern-hook"></span>
+              <span class="lantern-body"></span>
             </div>
-            <div class="hero-metrics" aria-label="Ringkasan studio">
-              <div>
-                <span class="metric-val" id="metric-active">1</span>
-                <span class="metric-lbl">Game Web Aktif</span>
+
+            <button
+              type="button"
+              id="portal-doors"
+              class="door-portal"
+              aria-label="Click to enter DenzPlay Studio Hub"
+            >
+              <div class="door-interior">
+                <div class="door-leaf left">
+                  <span class="door-handle"></span>
+                </div>
+                <div class="door-leaf right">
+                  <span class="door-handle"></span>
+                </div>
+                <div class="door-crack-glow"></div>
+
+                <!-- Stylized Gamer Silhouette -->
+                <svg class="gamer-silhouette" viewBox="0 0 80 110" fill="none" aria-hidden="true">
+                  <circle cx="40" cy="24" r="11" fill="#090614" />
+                  <!-- Headset -->
+                  <path d="M27 24C27 16 33 11 40 11C47 11 53 16 53 24" stroke="#00F0FF" stroke-width="2.5" />
+                  <rect x="24" y="21" width="4" height="8" rx="2" fill="#FF2E93" />
+                  <rect x="52" y="21" width="4" height="8" rx="2" fill="#FF2E93" />
+                  <!-- Hoodie & Shoulders -->
+                  <path d="M21 56C21 44 29 37 40 37C51 37 59 44 59 56L56 110H24L21 56Z" fill="#090614" />
+                  <path d="M32 38L40 46L48 38" stroke="#FFA62B" stroke-width="1.8" opacity="0.7" />
+                </svg>
               </div>
-              <div>
-                <span class="metric-val" id="metric-archive">5</span>
-                <span class="metric-lbl">Arsip Klasik</span>
-              </div>
-              <div>
-                <span class="metric-val">0 MB</span>
-                <span class="metric-lbl">Instalasi Wajib</span>
-              </div>
+
+              <span class="enter-prompt">
+                <span aria-hidden="true">👆</span>
+                CLICK TO ENTER
+              </span>
+            </button>
+
+            <div class="lantern" aria-hidden="true">
+              <span class="lantern-hook"></span>
+              <span class="lantern-body"></span>
             </div>
           </div>
 
-          <aside class="spotlight" aria-label="Game unggulan">
-            <div class="spotlight-head">
-              <span class="badge-live">Playable Now</span>
-              <span class="mono-meta" id="spotlight-version">v1.2.0 · HTML5</span>
-            </div>
-            <div class="spotlight-stage">
-              <h2 class="spotlight-title" id="spotlight-name">Club Mania</h2>
-              <p class="spotlight-sub" id="spotlight-sub">Nightclub Tycoon &amp; DJ Simulator</p>
-              <p class="spotlight-desc" id="spotlight-desc">
-                Bangun klub malam isometrik dari nol, atur lantai dansa, rekrut staf aktif, tingkatkan DJ booth, dan
-                kuasai tiga distrik kota langsung dari browser.
-              </p>
-              <ul class="spec-list">
-                <li>
-                  <span class="spec-k">Engine</span>
-                  <span class="spec-v" id="spotlight-engine">HTML5 Canvas 2D</span>
-                </li>
-                <li>
-                  <span class="spec-k">Perangkat</span>
-                  <span class="spec-v" id="spotlight-platform">HP, Tablet &amp; Desktop</span>
-                </li>
-              </ul>
-            </div>
-            <div class="spotlight-actions">
-              <button type="button" class="btn btn-primary" data-play-game="club-mania">
-                Main di Sini
-              </button>
-              <a href="games/Club-Mania/index.html" class="btn btn-outline">
-                Buka Layar Penuh
-              </a>
-            </div>
-          </aside>
+          <div class="side-banners right" aria-hidden="true">
+            <span class="neon-sign amber">PLAY NOW</span>
+            <span class="neon-sign cyan">COMING SOON</span>
+          </div>
         </div>
-      </section>
 
-      <section id="games" class="section" aria-labelledby="games-heading">
-        <div class="container">
-          <div class="section-head">
+        <div class="portal-floor-glow" aria-hidden="true"></div>
+
+        <a href="#arcade-floor" class="skip-intro">
+          Skip Intro &amp; Enter Arcade Floor ↓
+        </a>
+      </div>
+    </section>
+
+    <main>
+      <!-- Studio Pillars Strip -->
+      <section class="pillars-strip" aria-label="DenzPlay Studio Pillars">
+        <div class="container pillars-grid">
+          <div class="pillar-card">
+            <span class="pillar-icon" aria-hidden="true">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="12" cy="12" r="9" />
+                <path d="M3.6 9h16.8M3.6 15h16.8M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" />
+              </svg>
+            </span>
             <div>
-              <h2 id="games-heading">Katalog Game Web Aktif</h2>
-              <p class="section-sub">
-                Klik Main di Sini untuk membuka game langsung di halaman ini, atau Buka Layar Penuh untuk pengalaman
-                maksimal di HP dan desktop.
-              </p>
+              <h3>Original Worlds</h3>
+              <p>Handcrafted indie experiences built with personality.</p>
             </div>
-            <span class="mono-meta" id="catalog-count">1 game aktif</span>
           </div>
-          <div id="games-container" class="games-list" aria-live="polite"></div>
+
+          <div class="pillar-card">
+            <span class="pillar-icon" aria-hidden="true">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
+              </svg>
+            </span>
+            <div>
+              <h3>Instant Fun</h3>
+              <p>Tight gameplay loops designed for replayability — zero launcher required.</p>
+            </div>
+          </div>
+
+          <div class="pillar-card">
+            <span class="pillar-icon" aria-hidden="true">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M12 21s-7-4.5-9-9a5.5 5.5 0 0 1 9-5.5A5.5 5.5 0 0 1 21 12c-2 4.5-9 9-9 9z" />
+              </svg>
+            </span>
+            <div>
+              <h3>Player-First</h3>
+              <p>Shaped by community feedback and regular updates.</p>
+            </div>
+          </div>
+
+          <div class="pillar-card">
+            <span class="pillar-icon" aria-hidden="true">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4" />
+                <circle cx="12" cy="12" r="4" />
+              </svg>
+            </span>
+            <div>
+              <h3>Always Evolving</h3>
+              <p>Starting with Club Mania, with new titles on the horizon.</p>
+            </div>
+          </div>
         </div>
       </section>
 
+      <!-- Games Showcase ("The Arcade Floor") -->
+      <section id="arcade-floor" class="section" aria-labelledby="games-heading">
+        <div class="container">
+          <div class="section-header">
+            <div>
+              <p class="section-kicker">The Arcade Floor</p>
+              <h2 id="games-heading" class="section-title">Featured &amp; Upcoming Titles</h2>
+              <p class="section-lead">
+                Every DenzPlay title runs directly in your browser — jump into our flagship release or peek at the
+                locked cabinets currently warming up in the studio.
+              </p>
+            </div>
+          </div>
+
+          <div id="featured-game-slot"></div>
+
+          <h3 class="upcoming-heading">
+            <span aria-hidden="true">🔒</span>
+            Coming Soon — Locked Arcade Cabinets
+          </h3>
+          <div id="upcoming-games-slot" class="upcoming-grid"></div>
+        </div>
+      </section>
+
+      <!-- About DenzPlay & Studio Roadmap -->
       <section id="about" class="section" aria-labelledby="about-heading">
         <div class="container">
-          <div class="section-head">
+          <div class="section-header">
             <div>
-              <h2 id="about-heading">Tentang DenzGames</h2>
-              <p class="section-sub">
-                Fokus membangun game web yang ringan, cepat dimuat, dan tetap menyenangkan dimainkan di perangkat
-                sehari-hari.
-              </p>
+              <p class="section-kicker">Inside The Studio</p>
+              <h2 id="about-heading" class="section-title">About DenzPlay &amp; Roadmap</h2>
             </div>
           </div>
 
-          <div class="about-layout">
-            <div class="studio-statement">
-              <h3>Dari eksperimen desktop ke web sepenuhnya</h3>
+          <div class="about-grid">
+            <div class="glass-panel">
+              <h3>Built for late-night arcade energy, right in the browser</h3>
               <p>
-                DenzGames bermula dari koleksi eksperimen game Unity desktop. Kini seluruh pengembangan aktif
-                difokuskan ke platform web (HTML5 Canvas 2D &amp; JavaScript modular) agar siapa pun cukup membuka
-                tautan dan langsung bermain tanpa launcher Windows.
+                <strong>DenzPlay</strong> is an independent game studio founded by Dandi Prayogatama. We love the
+                tactile charm of classic isometric sims and neon arcade cabinets — paired with the instant
+                accessibility of modern web technology.
               </p>
               <p>
-                Setiap pembaruan versi diuji langsung pada layar sentuh HP maupun keyboard/mouse desktop, dengan
-                penyimpanan progres lokal di browser.
+                No bulky launchers, no heavy downloads. Whether you are managing a packed dancefloor on your phone or
+                fine-tuning your club layout on desktop, DenzPlay games load fast and stay responsive at 60 FPS.
               </p>
+              <div class="studio-stats">
+                <div>
+                  <span class="stat-num">100%</span>
+                  <span class="stat-label">Web-Based</span>
+                </div>
+                <div>
+                  <span class="stat-num">60 FPS</span>
+                  <span class="stat-label">Canvas Target</span>
+                </div>
+                <div>
+                  <span class="stat-num">3+</span>
+                  <span class="stat-label">Titles Planned</span>
+                </div>
+              </div>
             </div>
 
-            <ol class="pillars">
-              <li>
-                <span class="pillar-num">01</span>
-                <div>
-                  <h3>Akses Instan Tanpa Launcher</h3>
-                  <p>Tidak perlu ekstrak file ZIP, instalasi .NET, atau executable khusus Windows.</p>
-                </div>
-              </li>
-              <li>
-                <span class="pillar-num">02</span>
-                <div>
-                  <h3>Ringan &amp; Responsif Lintas Perangkat</h3>
-                  <p>Tampilan dan kontrol beradaptasi otomatis dari layar HP 360px hingga monitor desktop.</p>
-                </div>
-              </li>
-              <li>
-                <span class="pillar-num">03</span>
-                <div>
-                  <h3>Pengembangan Terbuka &amp; Terstruktur</h3>
-                  <p>Seluruh katalog game dan arsip karya terdokumentasi rapi di repositori GitHub DenzGames.</p>
-                </div>
-              </li>
-            </ol>
+            <div id="roadmap" class="roadmap-list" aria-label="DenzPlay Studio Roadmap"></div>
           </div>
         </div>
       </section>
 
-      <section id="archive" class="section" aria-labelledby="archive-heading">
+      <!-- Contact & Collaboration CTA -->
+      <section id="contact" class="section" aria-labelledby="contact-heading">
         <div class="container">
-          <div class="section-head">
+          <div class="contact-banner">
             <div>
-              <h2 id="archive-heading">Arsip Karya Klasik (Unity Legacy)</h2>
-              <p class="section-sub">
-                Lima proyek Unity awal yang disimpan sebagai arsip ZIP sejarah perjalanan DenzGames.
+              <p class="section-kicker">Collaborate &amp; Follow</p>
+              <h2 id="contact-heading">Got feedback, ideas, or want to team up?</h2>
+              <p>
+                Drop a message, star the repository, or follow development updates as Club Mania evolves and new
+                cabinets unlock.
               </p>
             </div>
-            <span class="mono-meta" id="archive-count">5 arsip</span>
+            <div class="social-row">
+              <a href="https://github.com/dandirayo/DenzGames" target="_blank" rel="noreferrer" class="social-link">
+                GitHub
+              </a>
+              <a href="mailto:hello@denzplay.studio" class="social-link">
+                Email
+              </a>
+              <a href="https://discord.com" target="_blank" rel="noreferrer" class="social-link">
+                Discord
+              </a>
+              <a href="https://x.com" target="_blank" rel="noreferrer" class="social-link">
+                X / Social
+              </a>
+            </div>
           </div>
-          <div id="archive-container" class="archive-list"></div>
         </div>
       </section>
     </main>
 
-    <footer id="contact" class="site-footer">
-      <div class="container footer-inner">
-        <div>
-          <strong>DenzGames</strong> · Dibuat oleh Dandi Prayogatama
-        </div>
-        <div class="footer-links">
-          <a href="#games">Game Web</a>
-          <a href="#about">Tentang</a>
-          <a href="https://github.com/dandirayo/DenzGames" target="_blank" rel="noreferrer">GitHub Repository</a>
-        </div>
+    <footer class="site-footer">
+      <div class="container footer-row">
+        <span>© 2026 DenzPlay Studio. All Rights Reserved.</span>
+        <span class="easter-hint">Hint: Click the DENZPLAY logo 5× or enter the Konami Code</span>
       </div>
     </footer>
 
+    <!-- Live Playable Game Modal -->
     <dialog id="player-dialog" class="player-dialog" aria-labelledby="player-title">
       <div class="player-shell">
         <div class="player-bar">
-          <p id="player-title" class="player-title">Memuat game...</p>
-          <div class="player-controls">
-            <a id="player-newtab" href="#" class="btn">Layar Penuh</a>
-            <button type="button" id="player-close" class="btn">Tutup</button>
+          <p id="player-title" class="player-title">CLUB MANIA</p>
+          <div class="header-actions">
+            <a id="player-fulltab" href="games/Club-Mania/index.html" class="btn btn-cyan btn-sm">Full Screen Tab</a>
+            <button type="button" id="player-close" class="btn btn-ghost btn-sm">Close</button>
           </div>
         </div>
-        <iframe id="player-frame" class="player-frame" title="Area permainan DenzGames" allowfullscreen></iframe>
+        <iframe id="player-frame" class="player-frame" title="DenzPlay Live Game Player" allowfullscreen></iframe>
       </div>
     </dialog>
+
+    <div id="easter-toast" class="easter-toast" role="status" aria-live="polite">
+      ARCADE OVERDRIVE UNLOCKED!
+    </div>
 
     <script type="module" src="js/main.js"></script>
   </body>
