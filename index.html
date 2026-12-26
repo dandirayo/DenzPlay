@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="description"
+      content="DenzGames — Studio game web independen oleh Dandi Prayogatama. Mainkan Club Mania dan jelajahi katalog karya langsung di browser tanpa launcher."
+    />
+    <title>DenzGames — Web Game Studio &amp; Portal</title>
+    <link rel="stylesheet" href="css/style.css" />
+  </head>
+  <body>
+    <a href="#main" class="skip-link">Lewati ke konten utama</a>
+
+    <header class="site-header">
+      <div class="container header-inner">
+        <a href="#" class="brand">
+          <span class="brand-mark" aria-hidden="true">DG</span>
+          <span>DenzGames</span>
+        </a>
+        <nav class="nav-links" aria-label="Navigasi utama">
+          <a href="#games">Game Web</a>
+          <a href="#about">Tentang Studio</a>
+          <a href="#archive">Arsip Karya</a>
+          <a href="#contact">Kontak</a>
+        </nav>
+        <button type="button" id="theme-toggle" class="theme-btn" aria-label="Ganti tema gelap atau terang">
+          Mode Gelap
+        </button>
+      </div>
+    </header>
+
+    <main id="main">
+      <section class="hero" aria-labelledby="hero-title">
+        <div class="container hero-grid">
+          <div>
+            <p class="eyebrow">
+              <span class="dot-live" aria-hidden="true"></span>
+              Indie Web Game Studio · 100% Browser-Based
+            </p>
+            <h1 id="hero-title">Game web yang langsung dimainkan, tanpa launcher.</h1>
+            <p class="hero-lead">
+              DenzGames adalah studio game independen karya Dandi Prayogatama. Seluruh game aktif dirancang berjalan
+              mulus langsung di browser HP, tablet, maupun desktop tanpa perlu mengunduh installer.
+            </p>
+            <div class="hero-actions">
+              <button type="button" class="btn btn-primary" data-play-game="club-mania">
+                Mainkan Club Mania
+              </button>
+              <a href="#games" class="btn btn-outline">Lihat Katalog</a>
+            </div>
+            <div class="hero-metrics" aria-label="Ringkasan studio">
+              <div>
+                <span class="metric-val" id="metric-active">1</span>
+                <span class="metric-lbl">Game Web Aktif</span>
+              </div>
+              <div>
+                <span class="metric-val" id="metric-archive">5</span>
+                <span class="metric-lbl">Arsip Klasik</span>
+              </div>
+              <div>
+                <span class="metric-val">0 MB</span>
+                <span class="metric-lbl">Instalasi Wajib</span>
+              </div>
+            </div>
+          </div>
+
+          <aside class="spotlight" aria-label="Game unggulan">
+            <div class="spotlight-head">
+              <span class="badge-live">Playable Now</span>
+              <span class="mono-meta" id="spotlight-version">v1.2.0 · HTML5</span>
+            </div>
+            <div class="spotlight-stage">
+              <h2 class="spotlight-title" id="spotlight-name">Club Mania</h2>
+              <p class="spotlight-sub" id="spotlight-sub">Nightclub Tycoon &amp; DJ Simulator</p>
+              <p class="spotlight-desc" id="spotlight-desc">
+                Bangun klub malam isometrik dari nol, atur lantai dansa, rekrut staf aktif, tingkatkan DJ booth, dan
+                kuasai tiga distrik kota langsung dari browser.
+              </p>
+              <ul class="spec-list">
+                <li>
+                  <span class="spec-k">Engine</span>
+                  <span class="spec-v" id="spotlight-engine">HTML5 Canvas 2D</span>
+                </li>
+                <li>
+                  <span class="spec-k">Perangkat</span>
+                  <span class="spec-v" id="spotlight-platform">HP, Tablet &amp; Desktop</span>
+                </li>
+              </ul>
+            </div>
+            <div class="spotlight-actions">
+              <button type="button" class="btn btn-primary" data-play-game="club-mania">
+                Main di Sini
+              </button>
+              <a href="games/Club-Mania/index.html" class="btn btn-outline">
+                Buka Layar Penuh
+              </a>
+            </div>
+          </aside>
+        </div>
+      </section>
+
+      <section id="games" class="section" aria-labelledby="games-heading">
+        <div class="container">
+          <div class="section-head">
+            <div>
+              <h2 id="games-heading">Katalog Game Web Aktif</h2>
+              <p class="section-sub">
+                Klik Main di Sini untuk membuka game langsung di halaman ini, atau Buka Layar Penuh untuk pengalaman
+                maksimal di HP dan desktop.
+              </p>
+            </div>
+            <span class="mono-meta" id="catalog-count">1 game aktif</span>
+          </div>
+          <div id="games-container" class="games-list" aria-live="polite"></div>
+        </div>
+      </section>
+
+      <section id="about" class="section" aria-labelledby="about-heading">
+        <div class="container">
+          <div class="section-head">
+            <div>
+              <h2 id="about-heading">Tentang DenzGames</h2>
+              <p class="section-sub">
+                Fokus membangun game web yang ringan, cepat dimuat, dan tetap menyenangkan dimainkan di perangkat
+                sehari-hari.
+              </p>
+            </div>
+          </div>
+
+          <div class="about-layout">
+            <div class="studio-statement">
+              <h3>Dari eksperimen desktop ke web sepenuhnya</h3>
+              <p>
+                DenzGames bermula dari koleksi eksperimen game Unity desktop. Kini seluruh pengembangan aktif
+                difokuskan ke platform web (HTML5 Canvas 2D &amp; JavaScript modular) agar siapa pun cukup membuka
+                tautan dan langsung bermain tanpa launcher Windows.
+              </p>
+              <p>
+                Setiap pembaruan versi diuji langsung pada layar sentuh HP maupun keyboard/mouse desktop, dengan
+                penyimpanan progres lokal di browser.
+              </p>
+            </div>
+
+            <ol class="pillars">
+              <li>
+                <span class="pillar-num">01</span>
+                <div>
+                  <h3>Akses Instan Tanpa Launcher</h3>
+                  <p>Tidak perlu ekstrak file ZIP, instalasi .NET, atau executable khusus Windows.</p>
+                </div>
+              </li>
+              <li>
+                <span class="pillar-num">02</span>
+                <div>
+                  <h3>Ringan &amp; Responsif Lintas Perangkat</h3>
+                  <p>Tampilan dan kontrol beradaptasi otomatis dari layar HP 360px hingga monitor desktop.</p>
+                </div>
+              </li>
+              <li>
+                <span class="pillar-num">03</span>
+                <div>
+                  <h3>Pengembangan Terbuka &amp; Terstruktur</h3>
+                  <p>Seluruh katalog game dan arsip karya terdokumentasi rapi di repositori GitHub DenzGames.</p>
+                </div>
+              </li>
+            </ol>
+          </div>
+        </div>
+      </section>
+
+      <section id="archive" class="section" aria-labelledby="archive-heading">
+        <div class="container">
+          <div class="section-head">
+            <div>
+              <h2 id="archive-heading">Arsip Karya Klasik (Unity Legacy)</h2>
+              <p class="section-sub">
+                Lima proyek Unity awal yang disimpan sebagai arsip ZIP sejarah perjalanan DenzGames.
+              </p>
+            </div>
+            <span class="mono-meta" id="archive-count">5 arsip</span>
+          </div>
+          <div id="archive-container" class="archive-list"></div>
+        </div>
+      </section>
+    </main>
+
+    <footer id="contact" class="site-footer">
+      <div class="container footer-inner">
+        <div>
+          <strong>DenzGames</strong> · Dibuat oleh Dandi Prayogatama
+        </div>
+        <div class="footer-links">
+          <a href="#games">Game Web</a>
+          <a href="#about">Tentang</a>
+          <a href="https://github.com/dandirayo/DenzGames" target="_blank" rel="noreferrer">GitHub Repository</a>
+        </div>
+      </div>
+    </footer>
+
+    <dialog id="player-dialog" class="player-dialog" aria-labelledby="player-title">
+      <div class="player-shell">
+        <div class="player-bar">
+          <p id="player-title" class="player-title">Memuat game...</p>
+          <div class="player-controls">
+            <a id="player-newtab" href="#" class="btn">Layar Penuh</a>
+            <button type="button" id="player-close" class="btn">Tutup</button>
+          </div>
+        </div>
+        <iframe id="player-frame" class="player-frame" title="Area permainan DenzGames" allowfullscreen></iframe>
+      </div>
+    </dialog>
+
+    <script type="module" src="js/main.js"></script>
+  </body>
+</html>

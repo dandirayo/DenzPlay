@@ -1,0 +1,70 @@
+{
+  "studio": {
+    "name": "DenzGames",
+    "founder": "Dandi Prayogatama",
+    "tagline": "Studio game web independen — langsung main di browser, tanpa launcher, tanpa instalasi.",
+    "github": "https://github.com/dandirayo/DenzGames"
+  },
+  "games": [
+    {
+      "id": "club-mania",
+      "name": "Club Mania",
+      "subtitle": "Nightclub Tycoon & DJ Simulator",
+      "description": "Bangun klub malam isometrik dari nol, atur lantai dansa, rekrut staf aktif, tingkatkan DJ booth, dan kuasai tiga distrik kota langsung dari browser.",
+      "version": "1.2.0",
+      "status": "playable",
+      "genre": "Simulasi / Tycoon",
+      "engine": "HTML5 Canvas 2D",
+      "platform": "HP, Tablet & Desktop",
+      "lastUpdated": "2026-12-25",
+      "playUrl": "games/Club-Mania/index.html",
+      "highlights": [
+        "Dunia isometrik 2:1 & 60 FPS",
+        "Mode bangun, pathfinding & crowd AI",
+        "Audio synth, misi harian & auto-save"
+      ]
+    }
+  ],
+  "archive": [
+    {
+      "name": "Survival Shooter",
+      "version": "2.2.0",
+      "genre": "Top-Down Action",
+      "engine": "Unity (Legacy)",
+      "file": "archive/Survival-Shooter.zip",
+      "summary": "Aksi bertahan hidup melawan gelombang monster dengan gudang senjata, upgrade sesi, dan mode gelombang balik."
+    },
+    {
+      "name": "Endless Runner 2.0 — Lari Cahaya",
+      "version": "2.0",
+      "genre": "Arcade Runner",
+      "engine": "Unity (Legacy)",
+      "file": "archive/Endless-Runner.zip",
+      "summary": "Lari cepat dengan lompat ganda, dash melewati rintangan, tiga rute pilihan, dan sistem tiga nyawa."
+    },
+    {
+      "name": "PONG 2.0",
+      "version": "2.0",
+      "genre": "Arcade Classic",
+      "engine": "Unity (Legacy)",
+      "file": "archive/PONG.zip",
+      "summary": "Permainan klasik 2 pemain lokal atau melawan AI dengan pilihan tema, efek bola, dan target skor."
+    },
+    {
+      "name": "Tower Defense",
+      "version": "1.0",
+      "genre": "Strategi",
+      "engine": "Unity (Legacy)",
+      "file": "archive/Tower-Defense.zip",
+      "summary": "Strategi penempatan menara pertahanan untuk menahan jalur serangan musuh."
+    },
+    {
+      "name": "Angry Birds Clone",
+      "version": "1.0",
+      "genre": "Physics Puzzle",
+      "engine": "Unity (Legacy)",
+      "file": "archive/AngryBirdsGame.zip",
+      "summary": "Eksperimen fisika 2D pelontar proyektil menghancurkan struktur blok."
+    }
+  ]
+}
