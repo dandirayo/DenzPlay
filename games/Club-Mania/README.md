@@ -1,0 +1,61 @@
+# CLUB MANIA — Nightclub Tycoon & DJ Simulator
+
+**Versi:** `v1.2.0` (`Stable Build` — *Club Mania Overhaul*)  
+**Engine:** HTML5 Canvas 2D + Web Audio API (100% web, tanpa instalasi)  
+**Platform:** HP, Tablet, Samsung DeX & Desktop
+
+## Ringkasan
+
+**Club Mania** adalah game simulasi & tycoon klub malam isometrik 2:1 di browser. Bangun lantai dansa dari nol, rekrut staf aktif, tingkatkan DJ booth hingga 10 tier, jalankan malam penuh event & dance battle, lalu ekspansi ke tiga distrik kota.
+
+## Fitur Utama
+
+- **Cinematic Main Menu & Auto-Versioning**: Latar klub animasi live, navigasi sentuh & keyboard, modal *Patch Notes*, dan versi terpusat di `js/version.js`.
+- **Dunia Isometrik 2:1 (60 FPS)**: Grid klub 14×14, eksterior kota ortografis 2:1, mode bangun (*Build Mode*), furnitur, dan tombol *fit camera* (`⌖`).
+- **3 Distrik / Venue**:
+  - **Atap Arunika** (`assets/venues/atap_arunika.jpg`) — rooftop skyline lounge.
+  - **Dermaga Kaca** (`assets/venues/dermaga_kaca.jpg`) — paviliun kaca tepi air berkapasitas VIP.
+  - **Peron Senja** (`assets/venues/peron_senja.jpg`) — mega club bergaya industrial transit-hall.
+- **Sistem DJ & Musik**: 10 tier DJ Booth 2×1 dengan efek CO2/laser/cosmic, 6 Pro DJ dengan tarif per jam, 5 genre musik, *Ultimate Gauge*, dan Web Audio synthesizer.
+- **Crowd AI & Kehidupan Sosial**: A* pathfinding, 10 kepribadian tamu, 3 pelanggan tetap dengan memori persisten (*Nara*, *Bayu*, *Sela*), 8 *Dance Moves* + *Rhythm Battle*, serta insiden klub & staf kebersihan.
+- **Siklus Malam, Ekonomi & Progresi**: Siklus `21:00–04:00`, *Night Report*, payroll staf per jam, misi harian, *Kitchen & Dining*, *Owner Wardrobe*, mode *Night Shift: Kereta Terakhir*, dan auto-save (`localStorage`).
+
+## Menjalankan Secara Lokal
+
+### Lewat Portal DenzPlay (Direkomendasikan)
+
+Dari root repository `DenzGames`:
+
+```bash
+node server.mjs
+```
+
+Buka `http://127.0.0.1:8085` lalu klik **Play Club Mania**.
+
+### Standalone (Langsung Folder Game)
+
+Dari folder `games/Club-Mania`:
+
+```bash
+bash start.sh
+```
+
+Buka `http://localhost:8080` di browser.
+
+## Menjalankan Pengujian
+
+```bash
+node tests/baseline.mjs
+node tests/astra_v2.mjs
+```
+
+## Paket Arsip ZIP
+
+Arsip siap distribusi tersedia di `../../archive/Club-Mania-v1.2.0.zip`.
+
+## Riwayat Versi
+
+- **v1.2.0** (*2026-12-25*) — Rebrand **CLUB MANIA**, Cinematic Main Menu, auto-versioning (`js/version.js`), dan modal Patch Notes.
+- **v1.1.0** (*2026-12-25*) — Visual polish, DJ Booth 10-tier kompak 2×1, UI responsif multi-breakpoint, dan peta eksterior isometrik 2:1.
+- **v1.0.5** (*2026-12-25*) — Astra V2 Social Life, 6 Pro DJ, Dance Battles, siklus malam `21:00–04:00`, dan 3 distrik.
+- **v1.0.0** (*2026-12-25*) — Engine isometrik inti, Web Audio synth, A* pathfinding, Dining, Wardrobe, dan Night Shift Mode.
