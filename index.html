@@ -14,21 +14,21 @@
       href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=Orbitron:wght@700;800;900&family=Plus+Jakarta+Sans:wght@400;600;700&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="css/style.css?v=4" />
+    <link rel="stylesheet" href="css/style.css?v=5" />
   </head>
   <body>
-    <a href="#arcade-floor" class="skip-link">Skip to DenzPlay Arcade Floor</a>
+    <a href="#games" class="skip-link" data-nav-page="games">Skip to DenzPlay Games</a>
 
+    <div id="page-transition-bar" class="page-transition-bar" aria-hidden="true"></div>
     <canvas id="ambient-canvas" aria-hidden="true"></canvas>
     <canvas id="confetti-canvas" aria-hidden="true"></canvas>
 
-    <!-- Sticky Glassmorphic Navigation -->
+    <!-- Single-Row Sticky Glassmorphic Navigation -->
     <header class="site-header">
       <div class="container header-inner">
         <button type="button" id="logo-easter-btn" class="brand-btn" aria-label="DenzPlay Studio Home">
           <span class="brand-icon" aria-hidden="true">
-            <!-- Pixel-Gamepad SVG -->
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
               <rect x="3" y="8" width="18" height="9" rx="3" stroke="#00F0FF" stroke-width="2" />
               <path d="M8 10.5V14.5M6 12.5H10" stroke="#FF2E93" stroke-width="2" stroke-linecap="square" />
               <circle cx="15.5" cy="11.5" r="1.2" fill="#FFA62B" />
@@ -39,19 +39,16 @@
         </button>
 
         <nav class="nav-links" aria-label="Primary navigation">
-          <a href="#home">Home</a>
-          <a href="#player-progress">Progress</a>
-          <a href="#arcade-floor">Games</a>
-          <a href="#news">News</a>
-          <a href="#about">About</a>
-          <a href="#roadmap">Roadmap</a>
-          <a href="#contact">Contact</a>
+          <a href="#home" data-nav-page="home" aria-current="page">Home</a>
+          <a href="#games" data-nav-page="games">Games</a>
+          <a href="#news" data-nav-page="news">News</a>
+          <a href="#about" data-nav-page="about">About</a>
         </nav>
 
         <div class="header-actions">
-          <button type="button" id="sfx-toggle" class="sfx-btn denz-interactive" aria-pressed="false" aria-label="Toggle arcade sound effects">
+          <button type="button" id="sfx-toggle" class="sfx-btn denz-interactive" aria-pressed="false" aria-label="Toggle arcade sound effects" title="Toggle SFX">
             <span id="sfx-icon" aria-hidden="true">🔇</span>
-            <span class="sfx-label">SFX Off</span>
+            <span class="sfx-label">SFX</span>
           </button>
           <div id="auth-nav-slot" class="auth-nav-slot"></div>
           <button type="button" class="btn btn-neon btn-sm denz-interactive" data-play-featured>
@@ -61,161 +58,91 @@
       </div>
     </header>
 
-    <!-- Interactive Hero Entrance ("Click to Enter" Portal) -->
-    <section id="home" class="portal-hero" aria-label="DenzPlay Studio Entrance">
-      <div class="portal-stage" id="portal-stage">
-        <div class="marquee">
-          <h1 class="marquee-title">DENZPLAY</h1>
-          <p class="marquee-sub">INDIE GAME STUDIO</p>
-        </div>
-
-        <div class="storefront">
-          <div class="side-banners left" aria-hidden="true">
-            <span class="neon-sign magenta">NEW RELEASE: CLUB MANIA</span>
-            <span class="neon-sign cyan">ORIGINAL GAMES</span>
-          </div>
-
-          <div class="doorway-wrap">
-            <div class="lantern" aria-hidden="true">
-              <span class="lantern-hook"></span>
-              <span class="lantern-body"></span>
+    <main id="app-pages" class="app-pages">
+      <!-- ==================== PAGE 1: HOME ==================== -->
+      <section id="home" class="page-view is-active" data-page="home" aria-label="DenzPlay Studio Entrance">
+        <div class="portal-hero">
+          <div class="portal-stage" id="portal-stage">
+            <div class="marquee">
+              <h1 class="marquee-title">DENZPLAY</h1>
+              <p class="marquee-sub">INDIE GAME STUDIO</p>
             </div>
 
-            <button
-              type="button"
-              id="portal-doors"
-              class="door-portal"
-              aria-label="Click to enter DenzPlay Studio Hub"
-            >
-              <div class="door-interior">
-                <div class="door-leaf left">
-                  <span class="door-handle"></span>
-                </div>
-                <div class="door-leaf right">
-                  <span class="door-handle"></span>
-                </div>
-                <div class="door-crack-glow"></div>
-
-                <!-- Stylized Gamer Silhouette -->
-                <svg class="gamer-silhouette" viewBox="0 0 80 110" fill="none" aria-hidden="true">
-                  <circle cx="40" cy="24" r="11" fill="#090614" />
-                  <!-- Headset -->
-                  <path d="M27 24C27 16 33 11 40 11C47 11 53 16 53 24" stroke="#00F0FF" stroke-width="2.5" />
-                  <rect x="24" y="21" width="4" height="8" rx="2" fill="#FF2E93" />
-                  <rect x="52" y="21" width="4" height="8" rx="2" fill="#FF2E93" />
-                  <!-- Hoodie & Shoulders -->
-                  <path d="M21 56C21 44 29 37 40 37C51 37 59 44 59 56L56 110H24L21 56Z" fill="#090614" />
-                  <path d="M32 38L40 46L48 38" stroke="#FFA62B" stroke-width="1.8" opacity="0.7" />
-                </svg>
+            <div class="storefront">
+              <div class="side-banners left" aria-hidden="true">
+                <span class="neon-sign magenta">NEW RELEASE: CLUB MANIA</span>
+                <span class="neon-sign cyan">ORIGINAL GAMES</span>
               </div>
 
-              <span class="enter-prompt">
-                <span aria-hidden="true">👆</span>
-                CLICK TO ENTER
-              </span>
+              <div class="doorway-wrap">
+                <div class="lantern" aria-hidden="true">
+                  <span class="lantern-hook"></span>
+                  <span class="lantern-body"></span>
+                </div>
+
+                <button
+                  type="button"
+                  id="portal-doors"
+                  class="door-portal"
+                  aria-label="Click to enter DenzPlay Games"
+                >
+                  <div class="door-interior">
+                    <div class="door-leaf left">
+                      <span class="door-handle"></span>
+                    </div>
+                    <div class="door-leaf right">
+                      <span class="door-handle"></span>
+                    </div>
+                    <div class="door-crack-glow"></div>
+
+                    <svg class="gamer-silhouette" viewBox="0 0 80 110" fill="none" aria-hidden="true">
+                      <circle cx="40" cy="24" r="11" fill="#090614" />
+                      <path d="M27 24C27 16 33 11 40 11C47 11 53 16 53 24" stroke="#00F0FF" stroke-width="2.5" />
+                      <rect x="24" y="21" width="4" height="8" rx="2" fill="#FF2E93" />
+                      <rect x="52" y="21" width="4" height="8" rx="2" fill="#FF2E93" />
+                      <path d="M21 56C21 44 29 37 40 37C51 37 59 44 59 56L56 110H24L21 56Z" fill="#090614" />
+                      <path d="M32 38L40 46L48 38" stroke="#FFA62B" stroke-width="1.8" opacity="0.7" />
+                    </svg>
+                  </div>
+
+                  <span class="enter-prompt">
+                    <span aria-hidden="true">👆</span>
+                    CLICK TO ENTER
+                  </span>
+                </button>
+
+                <div class="lantern" aria-hidden="true">
+                  <span class="lantern-hook"></span>
+                  <span class="lantern-body"></span>
+                </div>
+              </div>
+
+              <div class="side-banners right" aria-hidden="true">
+                <span class="neon-sign amber">PLAY NOW</span>
+                <span class="neon-sign cyan">COMING SOON</span>
+              </div>
+            </div>
+
+            <div class="portal-floor-glow" aria-hidden="true"></div>
+
+            <button type="button" class="skip-intro" data-nav-page="games">
+              Enter Arcade Floor &rarr;
             </button>
-
-            <div class="lantern" aria-hidden="true">
-              <span class="lantern-hook"></span>
-              <span class="lantern-body"></span>
-            </div>
-          </div>
-
-          <div class="side-banners right" aria-hidden="true">
-            <span class="neon-sign amber">PLAY NOW</span>
-            <span class="neon-sign cyan">COMING SOON</span>
-          </div>
-        </div>
-
-        <div class="portal-floor-glow" aria-hidden="true"></div>
-
-        <a href="#arcade-floor" class="skip-intro">
-          Skip Intro &amp; Enter Arcade Floor ↓
-        </a>
-      </div>
-    </section>
-
-    <main>
-      <!-- Studio Pillars Strip -->
-      <section class="pillars-strip" aria-label="DenzPlay Studio Pillars">
-        <div class="container pillars-grid">
-          <div class="pillar-card">
-            <span class="pillar-icon" aria-hidden="true">
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <circle cx="12" cy="12" r="9" />
-                <path d="M3.6 9h16.8M3.6 15h16.8M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" />
-              </svg>
-            </span>
-            <div>
-              <h3>Original Worlds</h3>
-              <p>Handcrafted indie experiences built with personality.</p>
-            </div>
-          </div>
-
-          <div class="pillar-card">
-            <span class="pillar-icon" aria-hidden="true">
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
-              </svg>
-            </span>
-            <div>
-              <h3>Instant Fun</h3>
-              <p>Tight gameplay loops designed for replayability — zero launcher required.</p>
-            </div>
-          </div>
-
-          <div class="pillar-card">
-            <span class="pillar-icon" aria-hidden="true">
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <path d="M12 21s-7-4.5-9-9a5.5 5.5 0 0 1 9-5.5A5.5 5.5 0 0 1 21 12c-2 4.5-9 9-9 9z" />
-              </svg>
-            </span>
-            <div>
-              <h3>Player-First</h3>
-              <p>Shaped by community feedback and regular updates.</p>
-            </div>
-          </div>
-
-          <div class="pillar-card">
-            <span class="pillar-icon" aria-hidden="true">
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4" />
-                <circle cx="12" cy="12" r="4" />
-              </svg>
-            </span>
-            <div>
-              <h3>Always Evolving</h3>
-              <p>Starting with Club Mania, with new titles on the horizon.</p>
-            </div>
           </div>
         </div>
       </section>
 
-      <!-- Player Progress Hub -->
-      <section id="player-progress" class="section progress-section" aria-labelledby="progress-heading">
-        <div class="container">
-          <div class="section-header">
-            <div>
-              <p class="section-kicker">Player Profile &amp; Sync</p>
-              <h2 id="progress-heading" class="section-title">Player Progress Hub</h2>
-            </div>
-          </div>
-          <div id="player-progress-slot"></div>
-        </div>
-      </section>
-
-      <!-- Games Showcase ("The Arcade Floor") -->
-      <section id="arcade-floor" class="section" aria-labelledby="games-heading">
-        <div class="container">
-          <div class="section-header">
+      <!-- ==================== PAGE 2: GAMES ==================== -->
+      <section id="games" class="page-view" data-page="games" aria-labelledby="games-heading" hidden>
+        <div class="container page-container">
+          <div class="page-header compact-header">
             <div>
               <p class="section-kicker">The Arcade Floor</p>
               <h2 id="games-heading" class="section-title">Featured &amp; Upcoming Titles</h2>
-              <p class="section-lead">
-                Every DenzPlay title runs directly in your browser — jump into our flagship release or peek at the
-                locked cabinets currently warming up in the studio.
-              </p>
             </div>
+            <button type="button" class="btn btn-cyan btn-sm denz-interactive" data-nav-page="profile">
+              My Profile &amp; Progress &rarr;
+            </button>
           </div>
 
           <div id="featured-game-slot"></div>
@@ -228,16 +155,13 @@
         </div>
       </section>
 
-      <!-- News & Studio Updates -->
-      <section id="news" class="section news-section" aria-labelledby="news-heading">
-        <div class="container">
-          <div class="section-header news-header-row">
+      <!-- ==================== PAGE 3: NEWS ==================== -->
+      <section id="news" class="page-view" data-page="news" aria-labelledby="news-heading" hidden>
+        <div class="container page-container">
+          <div class="page-header news-header-row">
             <div>
               <p class="section-kicker">Patch Notes &amp; Dispatches</p>
               <h2 id="news-heading" class="section-title">News &amp; Studio Updates</h2>
-              <p class="section-lead">
-                Pantau update terbaru Club Mania, fitur DenzPlay Hub, dan bocoran kabinet arcade berikutnya.
-              </p>
             </div>
             <div id="news-filters" class="news-filters" role="tablist" aria-label="Filter news categories">
               <button type="button" class="filter-pill active" data-news-filter="All" role="tab" aria-selected="true">All</button>
@@ -251,13 +175,62 @@
         </div>
       </section>
 
-      <!-- About DenzPlay & Studio Roadmap -->
-      <section id="about" class="section" aria-labelledby="about-heading">
-        <div class="container">
-          <div class="section-header">
+      <!-- ==================== PAGE 4: ABOUT (About + Roadmap + Contact) ==================== -->
+      <section id="about" class="page-view" data-page="about" aria-labelledby="about-heading" hidden>
+        <div class="container page-container">
+          <div class="page-header compact-header">
             <div>
               <p class="section-kicker">Inside The Studio</p>
-              <h2 id="about-heading" class="section-title">About DenzPlay &amp; Roadmap</h2>
+              <h2 id="about-heading" class="section-title">About DenzPlay, Roadmap &amp; Contact</h2>
+            </div>
+          </div>
+
+          <div class="pillars-grid compact-pillars">
+            <div class="pillar-card">
+              <span class="pillar-icon" aria-hidden="true">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <circle cx="12" cy="12" r="9" />
+                  <path d="M3.6 9h16.8M3.6 15h16.8M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" />
+                </svg>
+              </span>
+              <div>
+                <h3>Original Worlds</h3>
+                <p>Handcrafted indie worlds built with personality.</p>
+              </div>
+            </div>
+            <div class="pillar-card">
+              <span class="pillar-icon" aria-hidden="true">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
+                </svg>
+              </span>
+              <div>
+                <h3>Instant Fun</h3>
+                <p>Zero launcher — runs directly in browser.</p>
+              </div>
+            </div>
+            <div class="pillar-card">
+              <span class="pillar-icon" aria-hidden="true">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M12 21s-7-4.5-9-9a5.5 5.5 0 0 1 9-5.5A5.5 5.5 0 0 1 21 12c-2 4.5-9 9-9 9z" />
+                </svg>
+              </span>
+              <div>
+                <h3>Player-First</h3>
+                <p>Shaped by community feedback &amp; updates.</p>
+              </div>
+            </div>
+            <div class="pillar-card">
+              <span class="pillar-icon" aria-hidden="true">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4" />
+                  <circle cx="12" cy="12" r="4" />
+                </svg>
+              </span>
+              <div>
+                <h3>Always Evolving</h3>
+                <p>Starting with Club Mania, more titles ahead.</p>
+              </div>
             </div>
           </div>
 
@@ -265,13 +238,9 @@
             <div class="glass-panel">
               <h3>Built for late-night arcade energy, right in the browser</h3>
               <p>
-                <strong>DenzPlay</strong> is an independent game studio founded by Dandi Prayogatama. We love the
-                tactile charm of classic isometric sims and neon arcade cabinets — paired with the instant
-                accessibility of modern web technology.
-              </p>
-              <p>
-                No bulky launchers, no heavy downloads. Whether you are managing a packed dancefloor on your phone or
-                fine-tuning your club layout on desktop, DenzPlay games load fast and stay responsive at 60 FPS.
+                <strong>DenzPlay</strong> is an independent game studio founded by Dandi Prayogatama. We combine the
+                tactile charm of classic isometric sims and neon arcade cabinets with modern web technology — fast,
+                responsive, and playable anywhere at 60 FPS.
               </p>
               <div class="studio-stats">
                 <div>
@@ -291,36 +260,48 @@
 
             <div id="roadmap" class="roadmap-list" aria-label="DenzPlay Studio Roadmap"></div>
           </div>
-        </div>
-      </section>
 
-      <!-- Contact & Collaboration CTA -->
-      <section id="contact" class="section" aria-labelledby="contact-heading">
-        <div class="container">
-          <div class="contact-banner">
+          <!-- Merged Contact & Collaboration Banner -->
+          <div class="contact-banner merged-contact">
             <div>
               <p class="section-kicker">Collaborate &amp; Follow</p>
-              <h2 id="contact-heading">Got feedback, ideas, or want to team up?</h2>
+              <h3 class="contact-heading">Got feedback, ideas, or want to team up?</h3>
               <p>
-                Drop a message, star the repository, or follow development updates as Club Mania evolves and new
-                cabinets unlock.
+                Drop a message, star the repository, or follow development updates as Club Mania evolves.
               </p>
             </div>
             <div class="social-row">
-              <a href="https://github.com/dandirayo/DenzPlay" target="_blank" rel="noreferrer" class="social-link">
+              <a href="https://github.com/dandirayo/DenzPlay" target="_blank" rel="noreferrer" class="social-link denz-interactive">
                 GitHub
               </a>
-              <a href="mailto:hello@denzplay.studio" class="social-link">
+              <a href="mailto:hello@denzplay.studio" class="social-link denz-interactive">
                 Email
               </a>
-              <a href="https://discord.com" target="_blank" rel="noreferrer" class="social-link">
+              <a href="https://discord.com" target="_blank" rel="noreferrer" class="social-link denz-interactive">
                 Discord
               </a>
-              <a href="https://x.com" target="_blank" rel="noreferrer" class="social-link">
+              <a href="https://x.com" target="_blank" rel="noreferrer" class="social-link denz-interactive">
                 X / Social
               </a>
             </div>
           </div>
+        </div>
+      </section>
+
+      <!-- ==================== PAGE 5: PROFILE & PROGRESS ==================== -->
+      <section id="profile" class="page-view" data-page="profile" aria-labelledby="progress-heading" hidden>
+        <div class="container page-container">
+          <div class="page-header compact-header">
+            <div>
+              <p class="section-kicker">Player Profile &amp; Sync</p>
+              <h2 id="progress-heading" class="section-title">Profile &amp; Game Progress</h2>
+            </div>
+            <button type="button" class="btn btn-ghost btn-sm denz-interactive" data-nav-page="games">
+              &larr; Back to Games
+            </button>
+          </div>
+
+          <div id="player-progress-slot"></div>
         </div>
       </section>
     </main>
@@ -482,6 +463,6 @@
       ARCADE OVERDRIVE UNLOCKED!
     </div>
 
-    <script type="module" src="js/main.js"></script>
+    <script type="module" src="js/main.js?v=5"></script>
   </body>
 </html>

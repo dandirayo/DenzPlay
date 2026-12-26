@@ -130,10 +130,121 @@ function initAmbientParticles() {
 }
 
 // ======================================================
-// 3. HERO PORTAL INTERACTION & MOUSE PARALLAX
+// 3. SPA PAGE ROUTER WITH ANIMATED TRANSITIONS
+// ======================================================
+const VALID_PAGES = new Set(['home', 'games', 'news', 'about', 'profile']);
+const PAGE_ALIASES = {
+  'arcade-floor': 'games',
+  'player-progress': 'profile',
+  roadmap: 'about',
+  contact: 'about',
+};
+
+let currentPage = 'home';
+let isTransitioning = false;
+
+function resolvePageFromHash(rawHash) {
+  const clean = String(rawHash || '').replace(/^#/, '').trim().toLowerCase();
+  if (VALID_PAGES.has(clean)) return clean;
+  if (PAGE_ALIASES[clean]) return PAGE_ALIASES[clean];
+  return 'home';
+}
+
+function updateNavActiveState(pageId) {
+  document.querySelectorAll('.nav-links a[data-nav-page]').forEach((link) => {
+    const isAct = link.getAttribute('data-nav-page') === pageId;
+    if (isAct) link.setAttribute('aria-current', 'page');
+    else link.removeAttribute('aria-current');
+  });
+}
+
+function triggerSweepBar() {
+  const bar = document.getElementById('page-transition-bar');
+  if (!bar || reducedMotion) return;
+  bar.classList.remove('is-running');
+  void bar.offsetWidth;
+  bar.classList.add('is-running');
+}
+
+function navigateToPage(targetId, { updateHash = true, skipAnim = false } = {}) {
+  const nextId = VALID_PAGES.has(targetId) ? targetId : (PAGE_ALIASES[targetId] || 'home');
+  const nextEl = document.querySelector(`.page-view[data-page="${nextId}"]`);
+  if (!nextEl) return;
+
+  if (nextId === 'profile') {
+    renderPlayerProgressHub();
+  }
+
+  updateNavActiveState(nextId);
+
+  if (updateHash && window.location.hash !== `#${nextId}`) {
+    history.pushState(null, '', `#${nextId}`);
+  }
+
+  if (nextId === currentPage && nextEl.classList.contains('is-active')) {
+    window.scrollTo({ top: 0, behavior: reducedMotion ? 'auto' : 'smooth' });
+    return;
+  }
+
+  const prevEl = document.querySelector(`.page-view[data-page="${currentPage}"]`);
+  currentPage = nextId;
+
+  const activateNext = () => {
+    document.querySelectorAll('.page-view').forEach((el) => {
+      if (el !== nextEl) {
+        el.classList.remove('is-active', 'is-leaving');
+        el.hidden = true;
+      }
+    });
+    nextEl.hidden = false;
+    nextEl.classList.remove('is-leaving');
+    void nextEl.offsetWidth;
+    nextEl.classList.add('is-active');
+    window.scrollTo({ top: 0, behavior: 'auto' });
+    isTransitioning = false;
+  };
+
+  if (skipAnim || reducedMotion || !prevEl || prevEl === nextEl) {
+    activateNext();
+    return;
+  }
+
+  if (isTransitioning) {
+    activateNext();
+    return;
+  }
+
+  isTransitioning = true;
+  triggerSweepBar();
+  playTone(540, 0.06, 'sine', 0.035);
+  prevEl.classList.remove('is-active');
+  prevEl.classList.add('is-leaving');
+  setTimeout(activateNext, 145);
+}
+
+function initRouter() {
+  document.addEventListener('click', (e) => {
+    const trigger = e.target instanceof Element ? e.target.closest('[data-nav-page]') : null;
+    if (!trigger) return;
+    const pageId = trigger.getAttribute('data-nav-page');
+    if (!pageId) return;
+    e.preventDefault();
+    navigateToPage(pageId);
+  });
+
+  window.addEventListener('hashchange', () => {
+    navigateToPage(resolvePageFromHash(window.location.hash), { updateHash: false });
+  });
+
+  const initial = resolvePageFromHash(window.location.hash);
+  navigateToPage(initial, { updateHash: false, skipAnim: true });
+}
+
+// ======================================================
+// 4. HERO PORTAL INTERACTION & MOUSE PARALLAX
 // ======================================================
 function initPortal() {
-  const hero = document.getElementById('home');
+  const hero = document.querySelector('#home .portal-hero');
   const stage = document.getElementById('portal-stage');
   const doorsBtn = document.getElementById('portal-doors');
 
@@ -152,10 +263,10 @@ function initPortal() {
   doorsBtn?.addEventListener('click', () => {
     playPortalChime();
     hero?.classList.add('is-entering');
-    const delay = reducedMotion ? 50 : 620;
+    const delay = reducedMotion ? 50 : 540;
     setTimeout(() => {
-      document.getElementById('arcade-floor')?.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth' });
-      setTimeout(() => hero?.classList.remove('is-entering'), 500);
+      navigateToPage('games');
+      setTimeout(() => hero?.classList.remove('is-entering'), 300);
     }, delay);
   });
 }
@@ -340,7 +451,7 @@ function renderAuthNavbar() {
     pill?.setAttribute('aria-expanded', 'false');
     const action = btn.getAttribute('data-menu-action');
     if (action === 'progress') {
-      document.getElementById('player-progress')?.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth' });
+      navigateToPage('profile');
     } else if (action === 'verify') {
       openVerifyDialog(true);
     } else if (action === 'switch') {
@@ -460,7 +571,7 @@ function renderPlayerProgressHub() {
           <p class="cabinet-teaser" style="margin:0">
             Slot progres otomatis untuk Cabinet #02. Semua pencapaian game DenzPlay berikutnya akan langsung tersinkronisasi ke profil ini.
           </p>
-          <a href="#arcade-floor" class="btn btn-ghost btn-sm denz-interactive">Lihat Roadmap Kabinet</a>
+          <button type="button" class="btn btn-ghost btn-sm denz-interactive" data-nav-page="about">Lihat Roadmap Studio</button>
         </article>
       </div>
     </div>
@@ -942,7 +1053,7 @@ function initPlayerModal() {
       renderPlayerProgressHub();
     } else if (msg.type === 'DENZPLAY_EXIT_GAME') {
       closeModal();
-      document.getElementById('player-progress')?.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth' });
+      navigateToPage('profile');
       showStatusToast('Welcome back! Progress Club Mania tersimpan.', 3200);
     }
   });
@@ -988,7 +1099,7 @@ function initEasterEggs() {
       clicks = 0;
       triggerEasterEgg();
     } else {
-      document.getElementById('home')?.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth' });
+      navigateToPage('home');
     }
   });
 
@@ -1036,3 +1147,4 @@ renderRoadmap();
 initPlayerModal();
 initSfxToggle();
 initEasterEggs();
+initRouter();
