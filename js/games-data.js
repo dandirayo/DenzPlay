@@ -23,7 +23,7 @@ export const gamesData = {
     genres: ['Simulasi', 'Tycoon', 'Isometric', 'Web Game'],
     pitch:
       'Build your dream neon nightclub from an empty floor to a three-district nightlife empire. Design isometric dance floors, hire active staff, upgrade 10-tier DJ booths, and keep the crowd moving at 60 FPS — right inside your browser.',
-    playUrl: 'games/Club-Mania/index.html',
+    playUrl: 'games/Club-Mania/',
     githubUrl: 'https://github.com/dandirayo/DenzPlay/tree/main/games/Club-Mania',
     screenshots: [
       {

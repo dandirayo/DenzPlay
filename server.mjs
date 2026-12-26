@@ -32,8 +32,33 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
-  const urlPath = decodeURIComponent((req.url || '/').split('?')[0]);
-  const cleanRel = urlPath === '/' ? 'index.html' : urlPath.replace(/^\/+/, '');
+  const rawUrl = req.url || '/';
+  const [rawPath, rawQuery = ''] = rawUrl.split('?');
+  const urlPath = decodeURIComponent(rawPath);
+  const querySuffix = rawQuery ? `?${rawQuery}` : '';
+
+  // Clean URL 301 redirects: strip .html extensions for professional URLs
+  if (urlPath === '/index.html') {
+    res.writeHead(301, { Location: `/${querySuffix}` });
+    res.end();
+    return;
+  }
+  if (urlPath === '/login.html' || urlPath === '/register.html') {
+    const clean = urlPath.replace(/\.html$/i, '');
+    res.writeHead(301, { Location: `${clean}${querySuffix}` });
+    res.end();
+    return;
+  }
+  if (urlPath.endsWith('/index.html')) {
+    const clean = urlPath.slice(0, -'index.html'.length);
+    res.writeHead(301, { Location: `${clean}${querySuffix}` });
+    res.end();
+    return;
+  }
+
+  // SPA clean routes served by root index.html
+  const SPA_ROUTES = new Set(['/', '/home', '/games', '/news', '/about', '/profile', '/login', '/register']);
+  const cleanRel = SPA_ROUTES.has(urlPath) ? 'index.html' : urlPath.replace(/^\/+/, '');
   let target = path.resolve(__dirname, cleanRel);
 
   // Proteksi path traversal & blokir folder sensitif

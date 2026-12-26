@@ -149,6 +149,21 @@ const PAGE_ALIASES = {
 let currentPage = 'home';
 let isTransitioning = false;
 
+const USE_CLEAN_PATHS = window.location.protocol === 'http:' || window.location.protocol === 'https:';
+
+function pageToUrl(pageId) {
+  if (!USE_CLEAN_PATHS) return `#${pageId}`;
+  return pageId === 'home' ? '/' : `/${pageId}`;
+}
+
+function resolvePageFromLocation() {
+  const pathSeg = (window.location.pathname || '/').replace(/^\/+|\/+$/g, '').toLowerCase();
+  if (pathSeg === 'login' || pathSeg === 'register') return 'home';
+  if (VALID_PAGES.has(pathSeg)) return pathSeg;
+  if (PAGE_ALIASES[pathSeg]) return PAGE_ALIASES[pathSeg];
+  return resolvePageFromHash(window.location.hash);
+}
+
 function resolvePageFromHash(rawHash) {
   const clean = String(rawHash || '').replace(/^#/, '').trim().toLowerCase();
   if (VALID_PAGES.has(clean)) return clean;
@@ -183,8 +198,12 @@ function navigateToPage(targetId, { updateHash = true, skipAnim = false } = {}) 
 
   updateNavActiveState(nextId);
 
-  if (updateHash && window.location.hash !== `#${nextId}`) {
-    history.pushState(null, '', `#${nextId}`);
+  if (updateHash) {
+    const targetUrl = pageToUrl(nextId);
+    const currentUrl = USE_CLEAN_PATHS ? window.location.pathname : window.location.hash;
+    if (currentUrl !== targetUrl) {
+      history.pushState({ page: nextId }, '', targetUrl);
+    }
   }
 
   if (nextId === currentPage && nextEl.classList.contains('is-active')) {
@@ -238,17 +257,27 @@ function initRouter() {
     navigateToPage(pageId);
   });
 
+  window.addEventListener('popstate', () => {
+    const pathSeg = (window.location.pathname || '/').replace(/^\/+|\/+$/g, '').toLowerCase();
+    if (pathSeg === 'login' || pathSeg === 'register') {
+      openAuthDialog(pathSeg);
+      return;
+    }
+    navigateToPage(resolvePageFromLocation(), { updateHash: false });
+  });
+
   window.addEventListener('hashchange', () => {
     navigateToPage(resolvePageFromHash(window.location.hash), { updateHash: false });
   });
 
-  const initial = resolvePageFromHash(window.location.hash);
+  const initial = resolvePageFromLocation();
   navigateToPage(initial, { updateHash: false, skipAnim: true });
 
+  const pathSeg = (window.location.pathname || '/').replace(/^\/+|\/+$/g, '').toLowerCase();
   const rawHash = window.location.hash.replace(/^#/, '').toLowerCase();
-  if (rawHash === 'auth-login') {
+  if (pathSeg === 'login' || rawHash === 'auth-login') {
     openAuthDialog('login');
-  } else if (rawHash === 'auth-register') {
+  } else if (pathSeg === 'register' || rawHash === 'auth-register') {
     openAuthDialog('register');
   }
 }

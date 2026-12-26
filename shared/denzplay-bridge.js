@@ -497,7 +497,7 @@ export const DenzPlaySaveManager = {
     }
   },
 
-  requestExitToPortal(gameId, summary, fallbackUrl = '../../index.html#arcade-floor') {
+  requestExitToPortal(gameId, summary, fallbackUrl = '/games') {
     if (typeof window === 'undefined') return;
     if (summary) {
       this.broadcastProgress(gameId, summary);

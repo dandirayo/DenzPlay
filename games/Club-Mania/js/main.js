@@ -573,7 +573,7 @@ class NightclubApp {
       this.showToast('Saving... → Returning to DenzPlay', 'toast-cyan', 1600);
       const summary = DenzPlaySaveManager.getSummary('club-mania');
       setTimeout(() => {
-        DenzPlaySaveManager.requestExitToPortal('club-mania', summary, '../../index.html#arcade-floor');
+        DenzPlaySaveManager.requestExitToPortal('club-mania', summary, '../../games');
       }, 240);
     };
 
@@ -633,7 +633,7 @@ class NightclubApp {
           return;
         }
       } catch { /* fallback below */ }
-      window.location.href = `../../index.html#auth-${mode}`;
+      window.location.href = `../../${mode}`;
     };
 
     document.getElementById('btn-demo-login')?.addEventListener('click', () => triggerAuthFromDemo('login'));
