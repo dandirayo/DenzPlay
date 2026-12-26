@@ -1,3 +1,4 @@
+import { CONFIG } from './config.js';
 import { gridToWorld } from './assets.js';
 
 const MAX_PARTICLES = 250;
@@ -164,7 +165,7 @@ export class ParticleSystem {
   renderSpotlights(ctx, state) {
     const t = state.time || 0;
     const beat = state.beatIntensity || 0;
-    const clubTier = this.app?.state?.clubTier || 3;
+    const clubTier = state.clubTier || 3;
     const tierDef = CONFIG.CLUB_TIERS?.[clubTier] || { minX: 0, minY: 0, maxX: 13, maxY: 13, tier: 3 };
     const speed = state.hypeDropActive || state.isRaveRush ? 1.35 : 0.45;
     const genreColor = state.genreColor || '#00f0ff';
@@ -232,9 +233,9 @@ export class ParticleSystem {
     }
 
     // ZONE 2: DJ Booth Ambient Backlight (pulses gently to beat in active DJ's color)
-    const booth = this.app?.build?.getDjBooth?.();
+    const booth = state.djBooth;
     if (booth) {
-      const djColor = this.app?.dj?.getActiveDj?.()?.color || genreColor;
+      const djColor = state.activeDjColor || genreColor;
       const bp = gridToWorld(booth.gx + booth.w * 0.5, booth.gy + booth.h * 0.5);
       const washR = 54 + (tierDef.tier || 1) * 14;
       drawSoftPool(bp.x, bp.y - 24, washR, washR * 0.62, djColor, 0.14 + beat * 0.08);
@@ -246,9 +247,9 @@ export class ParticleSystem {
     drawSoftPool(doorPos.x, doorPos.y, 44, 24, '#aef6ff', breathe);
 
     // ZONE 4: Bar & VIP Lounge Warm Accent Pool Lights (Tier 2 & Tier 3, cozy opacity <= 0.12)
-    if ((tierDef.tier || 1) >= 2 && Array.isArray(this.app?.state?.placedItems)) {
+    if ((tierDef.tier || 1) >= 2 && Array.isArray(state.placedItems)) {
       let accentCount = 0;
-      for (const item of this.app.state.placedItems) {
+      for (const item of state.placedItems) {
         if (accentCount >= 2) break;
         if (item.category === 'bars' || item.category === 'vip' || item.id === 'sofa_lounge' || item.id === 'sofa_cyber') {
           const ip = gridToWorld(item.gx + item.w * 0.5, item.gy + item.h * 0.5);

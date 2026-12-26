@@ -476,6 +476,10 @@ export class GameEngine {
       venueId: venue ? venue.id : 'peron_senja',
       hypeDropActive: this.app.gameplay.isHypeDropActive(),
       isRaveRush: this.app.events.isActive('rave_rush') || this.app.events.isViralActive(),
+      clubTier: this.app.state?.clubTier || 3,
+      djBooth: this.app.build?.getDjBooth?.() || null,
+      activeDjColor: this.app.dj?.getActiveDj?.()?.color || null,
+      placedItems: this.app.state?.placedItems || [],
     };
 
     // Background gradient (cached per venue & viewport height)
