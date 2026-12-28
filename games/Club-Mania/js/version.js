@@ -1,14 +1,20 @@
-// Single Source of Truth for CLUB MANIA Versioning & Patch Notes
+// Single Source of Truth for CLUB MANIA Versioning & Patch Notes (pure, side-effect-free)
 
 export const APP_VERSION = {
   major: 1,
-  minor: 6,
+  minor: 7,
   patch: 0,
+  prerelease: '', // e.g. 'test.1' for anti-hardcode build verification
   channel: 'Preview', // 'Alpha' | 'Beta' | 'Preview' | 'Stable Build' | 'Live Build'
-  codename: 'Business Empire',
+  codename: 'Celebrity Lifestyle',
+  buildId: '20261228',
   updatedAt: '2026-12-28',
+  get semver() {
+    const base = `${this.major}.${this.minor}.${this.patch}`;
+    return this.prerelease ? `${base}-${this.prerelease}` : base;
+  },
   get full() {
-    return `v${this.major}.${this.minor}.${this.patch}`;
+    return `v${this.semver}`;
   },
   get badge() {
     return `VERSION ${this.full} • ${this.channel}`;
@@ -16,6 +22,17 @@ export const APP_VERSION = {
 };
 
 export const CHANGELOG = [
+  {
+    version: 'v1.7.0',
+    date: '2026-12-28',
+    title: 'Celebrity Lifestyle — DenzPlay Version Sync, Fame 0–100, 8 Original Artists & 3 Special Events',
+    highlights: [
+      'Single Source of Truth versioning synced across DenzPlay Profile, Games Catalog, manifest/games.json, bridge, game menus & standalone HTML (fixes stale v1.2.0 / v1.3.0 labels).',
+      'Fame 0–100 reputation system (5 tiers) with normalized per-night clamped deltas (-3..+6) and concrete accounting reasons.',
+      '8 original fictional adult artists (Naya Lazu, Raka Orbit, Mira Sora, Juno Karsa, Vela Arum, Bima Senja, Keira Nala, Arga Rona) with 5-stage relationships & organic/invited visit lifecycle.',
+      '3 playable special events (Lounge Sessions, Guest DJ Night, Spotlight Dinner) routed through v1.6 EconomyEngine + upgraded Famous Board 3-tab UI (Artis, Agenda, Kenangan).',
+    ],
+  },
   {
     version: 'v1.6.0',
     date: '2026-12-28',

@@ -1,5 +1,6 @@
 // Centralized DenzPlay Studio Games Catalog
 // Adding a future title takes seconds: append a new object to `gamesData.upcoming` or `gamesData.featured`.
+import { APP_VERSION as CLUB_MANIA_VERSION } from '../games/Club-Mania/js/version.js';
 
 export const studioMeta = {
   name: 'DenzPlay',
@@ -18,7 +19,10 @@ export const gamesData = {
     title: 'Club Mania',
     subtitle: 'Nightclub Tycoon & DJ Simulator',
     status: 'AVAILABLE NOW',
-    version: 'v1.6.0',
+    version: CLUB_MANIA_VERSION?.full || 'Club Mania',
+    semver: CLUB_MANIA_VERSION?.semver || '',
+    channel: CLUB_MANIA_VERSION?.channel || '',
+    codename: CLUB_MANIA_VERSION?.codename || '',
     engine: 'HTML5 Canvas 2D',
     genres: ['Simulasi', 'Tycoon', 'Isometric', 'Web Game'],
     pitch:

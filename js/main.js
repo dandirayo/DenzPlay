@@ -536,14 +536,27 @@ function renderPlayerProgressHub() {
 
   const clubName = summary?.clubName || 'PERON SENJA';
   const rating = typeof summary?.rating === 'number' ? summary.rating.toFixed(1) : '1.0';
-  const level = summary?.level || 1;
-  const xp = Math.floor(summary?.xp || 0);
-  const xpMax = Math.max(1, Math.floor(summary?.xpMax || 120));
+  const level = summary?.level ?? 1;
+  const xp = Math.floor(summary?.xp ?? 0);
+  const xpMax = Math.max(1, Math.floor(summary?.xpMax ?? (level * 120)));
   const xpPct = Math.min(100, Math.round((xp / xpMax) * 100));
-  const cash = `$${Math.floor(summary?.cash ?? 1500).toLocaleString()}`;
-  const dayLabel = summary ? `Day ${summary.day || 1} · ${summary.clock || '21:00'}` : 'Day 1 · 21:00';
-  const guestsLabel = `${summary?.guests ?? 0} / ${summary?.maxGuests ?? 12}`;
-  const goalsLabel = `${summary?.goalsCompleted ?? 0} / ${summary?.goalsTotal ?? 8}`;
+  const cash = typeof summary?.cash === 'number' ? `$${Math.floor(summary.cash).toLocaleString()}` : '$800';
+  const dayLabel = summary ? `Day ${summary.day ?? 1} · ${summary.clock || '21:00'}` : 'Day 1 · 21:00';
+  const maxGuestsVal = summary?.maxGuests ?? (summary?.clubTier === 3 ? 24 : summary?.clubTier === 2 ? 14 : 8);
+  const guestsLabel = summary ? `${summary.guests ?? 0} / ${maxGuestsVal ?? '—'}` : '0 / 8';
+  const goalsLabel = summary ? `${summary.goalsCompleted ?? 0} / ${summary.goalsTotal ?? '—'}` : '0 / 8';
+
+  const releaseVer = gamesData?.featured?.version || '';
+  const cardKicker = releaseVer ? `CLUB MANIA · ${releaseVer}` : 'CLUB MANIA';
+  const saveWriterVer = summary?.gameVersion ? `v${String(summary.gameVersion).replace(/^v/i, '')}` : null;
+  const saveMetaNote = hasSave
+    ? (saveWriterVer && releaseVer && saveWriterVer !== releaseVer
+      ? `Save tersinkronisasi (riwayat save: ${saveWriterVer})`
+      : 'Save tersinkronisasi otomatis')
+    : 'Siap membuka pintu klub';
+  const fameChip = typeof summary?.fame === 'number'
+    ? `<div class="metric-chip"><span>Fame</span><strong>${Math.round(summary.fame)} / 100 · ${summary.artistVisits ?? 0} Artis</strong></div>`
+    : '';
 
   slot.innerHTML = `
     <div class="progress-hub-card">
@@ -576,7 +589,7 @@ function renderPlayerProgressHub() {
         <article class="progress-game-card">
           <div class="progress-game-top">
             <div>
-              <p class="section-kicker" style="margin:0;font-size:0.7rem">CLUB MANIA · v1.2.0</p>
+              <p class="section-kicker" style="margin:0;font-size:0.7rem">${escapeHtml(cardKicker)}</p>
               <h4 class="progress-club-name">${escapeHtml(clubName)}</h4>
             </div>
             <span class="progress-rating-pill">★ ${escapeHtml(rating)}</span>
@@ -597,10 +610,11 @@ function renderPlayerProgressHub() {
             <div class="metric-chip"><span>Day</span><strong>${escapeHtml(dayLabel)}</strong></div>
             <div class="metric-chip"><span>Guests</span><strong>${escapeHtml(guestsLabel)}</strong></div>
             <div class="metric-chip"><span>Goals</span><strong>${escapeHtml(goalsLabel)}</strong></div>
+            ${fameChip}
           </div>
 
           <div class="progress-card-foot">
-            <span class="progress-user-meta">${hasSave ? 'Save tersinkronisasi otomatis' : 'Siap membuka pintu klub'}</span>
+            <span class="progress-user-meta">${escapeHtml(saveMetaNote)}</span>
             <button type="button" class="btn btn-neon btn-sm denz-interactive" data-play-featured>
               ${hasSave ? 'Continue Playing →' : 'Play Now →'}
             </button>

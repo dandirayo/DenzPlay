@@ -24,6 +24,7 @@ import { LightingSystem, getDefaultVisualSettings } from './lightingSystem.js';
 import { LayoutPresetManager } from './layoutPresets.js';
 import { characterRenderer } from './characters/characterRenderer.js';
 import { EconomyEngine, PRICING_STRATEGIES, NIGHT_PROMOS, STOCK_CONFIG } from './economySystem.js';
+import { CelebrityManager, ARTIST_ROSTER, CELEBRITY_EVENTS, getFameTier, getArtistRelStage } from './celebritySystem.js';
 import { DenzPlayAuth, DenzPlaySaveManager, launchMicroConfetti } from '../../../shared/denzplay-bridge.js';
 
 class NightclubApp {
@@ -53,7 +54,9 @@ class NightclubApp {
     this.lighting = new LightingSystem(this);
     this.layoutPresets = new LayoutPresetManager(this);
     this.economy = new EconomyEngine(CONFIG.STARTING_CASH);
+    this.celebrity = new CelebrityManager(this);
     this.activeBusinessTab = 'summary';
+    this.activeFamousTab = 'artists';
     this.selectedPatronUid = null;
     this.engine = new GameEngine(document.getElementById('game-canvas'), this);
 
@@ -191,6 +194,9 @@ class NightclubApp {
       }
       if (this.economy) {
         this.economy.hydrate(saved.economy || null, this.state.cash, this.state.dayNumber);
+      }
+      if (this.celebrity && saved.celebrity) {
+        this.celebrity.hydrate(saved.celebrity);
       }
       if (saved.dj && typeof saved.dj === 'object') {
         const mergedDj = { ...getDefaultDjState(), ...saved.dj, skills: { ...getDefaultDjState().skills, ...(saved.dj.skills || {}) } };
@@ -654,7 +660,7 @@ class NightclubApp {
     const triggerAuthFromDemo = (mode) => {
       const data = this.storage.serialize();
       const summary = this.storage.buildDenzPlaySummary(data);
-      DenzPlaySaveManager.saveDemoTemp('club-mania', { state: data, summary, version: '1.6.0' });
+      DenzPlaySaveManager.saveDemoTemp('club-mania', { state: data, summary, version: APP_VERSION.semver });
       try {
         if (window.self !== window.top && window.parent) {
           window.parent.postMessage({ type: 'DENZPLAY_DEMO_GATE_AUTH', mode, gameId: 'club-mania', summary }, '*');
@@ -1369,6 +1375,8 @@ class NightclubApp {
       if (expandModal && !expandModal.classList.contains('hidden')) return true;
       const bizModal = document.getElementById('modal-business');
       if (bizModal && !bizModal.classList.contains('hidden')) return true;
+      const famModal = document.getElementById('modal-famous-board');
+      if (famModal && !famModal.classList.contains('hidden')) return true;
     }
     return false;
   }
@@ -1515,6 +1523,17 @@ class NightclubApp {
 
     document.getElementById('btn-close-guest-card')?.addEventListener('click', () => this.closeGuestCard());
     document.getElementById('btn-business')?.addEventListener('click', () => this.openBusinessModal());
+    document.getElementById('btn-famous')?.addEventListener('click', () => this.openFamousBoardModal());
+    document.querySelectorAll('#famous-tabs .tab-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.activeFamousTab = btn.dataset.ftab || 'artists';
+        document.querySelectorAll('#famous-tabs .tab-btn').forEach((b) => {
+          b.classList.toggle('active', b === btn);
+          b.setAttribute('aria-selected', b === btn ? 'true' : 'false');
+        });
+        this.renderFamousBoardModal();
+      });
+    });
     document.querySelectorAll('#business-tabs .tab-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
         this.activeBusinessTab = btn.dataset.btab || 'summary';
@@ -1772,6 +1791,141 @@ class NightclubApp {
               <div class="list-card-sub">Penjualan: $${h.netSales.toLocaleString()} | COGS: $${h.cogs} | Upah/DJ/Promo: $${h.payroll + h.djFees + h.promoCost} | Kas Akhir: $${h.endingCash.toLocaleString()}</div>
             </div>
           </div>
+        `).join('')}
+      </div>
+    `;
+  }
+
+  openFamousBoardModal() {
+    if (this.inMainMenu) return;
+    this.closeAllOverlays();
+    this.renderFamousBoardModal();
+    document.getElementById('modal-famous-board')?.classList.remove('hidden');
+    this.audio.sfxClick();
+  }
+
+  renderFamousBoardModal() {
+    const body = document.getElementById('famous-modal-body');
+    if (!body || !this.celebrity) return;
+    const fame = this.celebrity.fame;
+    const tier = getFameTier(fame);
+    const pill = document.getElementById('famous-fame-pill');
+    if (pill) pill.textContent = `Fame ${fame}/100`;
+
+    if (this.activeFamousTab === 'artists') {
+      body.innerHTML = `
+        <div class="biz-rec-box">⭐ <strong>Reputasi Fame ${fame}/100</strong> — ${tier.label} &bull; Total Kunjungan Artis: <strong>${this.celebrity.getTotalArtistVisits()}</strong></div>
+        <div class="stack-list">
+          ${ARTIST_ROSTER.map((a) => {
+            const rel = this.celebrity.getArtistRelation(a.id);
+            const stage = getArtistRelStage(rel.score);
+            const ev = CELEBRITY_EVENTS[a.preferredEvent];
+            const req = this.celebrity.checkEventRequirements(a.preferredEvent, this.state.placedItems);
+            return `
+              <div class="list-card" style="border-color:${a.accent}66">
+                <div class="list-card-info">
+                  <div class="list-card-title" style="color:${a.accent}">${a.name} <span class="meta-caption">&bull; ${a.role} &bull; ${stage.label}</span></div>
+                  <div class="list-card-sub">${a.wants} &bull; ${a.signatureInteraction}</div>
+                  <div class="list-card-rewards">Acara cocok: ${ev.name} ($${ev.fee}) &bull; Kunjungan: ${rel.visits} ${req.ok ? '' : `&bull; Kurang: ${req.missing.join(', ')}`}</div>
+                </div>
+                <button type="button" class="btn btn-cyan btn-sm" data-invite-artist="${a.id}" data-invite-event="${a.preferredEvent}" ${req.ok ? '' : 'disabled'}>
+                  ${req.ok ? `UNDANG ($${ev.fee})` : 'TERKUNCI'}
+                </button>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `;
+      body.querySelectorAll('[data-invite-artist]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          this.economy.cash = Math.round(this.state.cash);
+          const res = this.celebrity.scheduleArtistEvent({
+            artistId: btn.dataset.inviteArtist,
+            eventId: btn.dataset.inviteEvent,
+            economy: this.economy,
+            placedItems: this.state.placedItems,
+            nightNumber: this.state.dayNumber || 1,
+            slotId: DenzPlayAuth.getActiveSlotId(),
+            simTime: this.state.dayTime || 0,
+          });
+          if (res.ok) {
+            this.state.cash = this.economy.cash;
+            this.updateHud();
+            this.storage.save(true);
+            this.showToast(`Acara ${res.visit.eventName} bersama ${res.visit.artistName} dijadwalkan!`, 'toast-gold', 3000);
+          } else {
+            this.showToast(res.error || 'Tidak bisa menjadwalkan acara.', 'toast-error', 2600);
+          }
+          this.renderFamousBoardModal();
+        });
+      });
+      return;
+    }
+
+    if (this.activeFamousTab === 'agenda') {
+      const v = this.celebrity.activeVisit;
+      if (!v) {
+        body.innerHTML = `<div class="biz-rec-box">Belum ada agenda acara artis malam ini. Pilih artis di tab <strong>Artis</strong> untuk menjadwalkan Lounge Sessions, Guest DJ Night, atau Spotlight Dinner.</div>`;
+        return;
+      }
+      const ev = CELEBRITY_EVENTS[v.eventId];
+      body.innerHTML = `
+        <div class="biz-section">
+          <h3>Agenda Malam ${v.nightNumber}: ${v.eventName}</h3>
+          <p class="meta-caption">Artis: <strong>${v.artistName}</strong> &bull; Status: <strong>${v.status.toUpperCase()}</strong> &bull; Fee: $${v.feePaid}</p>
+          <p class="meta-caption">Sasaran: ${ev?.goalDesc || ''}</p>
+          <div class="biz-btn-row">
+            ${v.status === 'dijadwalkan' ? `<button type="button" class="btn btn-green btn-sm" id="btn-famous-complete">Selesaikan Acara (+$${ev?.bonus || 25})</button>` : ''}
+            ${v.status === 'dijadwalkan' ? `<button type="button" class="btn btn-danger btn-sm" id="btn-famous-cancel">Batalkan &amp; Refund Penuh</button>` : ''}
+          </div>
+        </div>
+      `;
+      body.querySelector('#btn-famous-complete')?.addEventListener('click', () => {
+        this.economy.cash = Math.round(this.state.cash);
+        const r = this.celebrity.completeActiveVisit({ economy: this.economy, slotId: DenzPlayAuth.getActiveSlotId(), success: true });
+        if (r.ok) {
+          this.state.cash = this.economy.cash;
+          this.celebrity.evaluateNightFameDelta({ guestsServed: 4, eventCompleted: true, nightNumber: this.state.dayNumber || 1 });
+          this.updateHud();
+          this.storage.save(true);
+          this.showToast(`Acara selesai! Bonus +$${r.bonus} & Fame naik ke ${this.celebrity.fame}/100!`, 'toast-gold', 3000);
+        }
+        this.renderFamousBoardModal();
+      });
+      body.querySelector('#btn-famous-cancel')?.addEventListener('click', () => {
+        this.economy.cash = Math.round(this.state.cash);
+        const r = this.celebrity.cancelScheduledEvent(this.economy, DenzPlayAuth.getActiveSlotId());
+        if (r.ok) {
+          this.state.cash = this.economy.cash;
+          this.updateHud();
+          this.storage.save(true);
+          this.showToast(`Acara dibatalkan. Refund penuh +$${r.refunded} dikembalikan.`, 'toast-cyan', 2600);
+        }
+        this.renderFamousBoardModal();
+      });
+      return;
+    }
+
+    // Memories & Local Review Feed tab
+    const mems = this.celebrity.memories;
+    const feed = this.celebrity.reviewFeed;
+    body.innerHTML = `
+      <div class="biz-section">
+        <h3>Kenangan Acara (${mems.length})</h3>
+        ${mems.length === 0 ? '<p class="meta-caption">Belum ada kenangan acara artis tersimpan.</p>' : mems.map((m) => `
+          <div class="list-card"><div class="list-card-info">
+            <div class="list-card-title">${m.artistName} &bull; ${m.eventName} (Malam ${m.nightNumber})</div>
+            <div class="list-card-sub">"${m.quote}"</div>
+          </div></div>
+        `).join('')}
+      </div>
+      <div class="biz-section">
+        <h3>Ulasan Lokal Klub (${feed.length})</h3>
+        ${feed.length === 0 ? '<p class="meta-caption">Ulasan lokal akan muncul otomatis setelah acara artis selesai.</p>' : feed.map((f) => `
+          <div class="list-card"><div class="list-card-info">
+            <div class="list-card-title">${f.author} (${f.role}) &bull; ${'★'.repeat(f.stars)}</div>
+            <div class="list-card-sub">"${f.text}"</div>
+          </div></div>
         `).join('')}
       </div>
     `;

@@ -369,22 +369,27 @@ export const DenzPlaySaveManager = {
     return Boolean(saves.guest?.[gameId]);
   },
 
-  saveGameEntry(gameId, { state, summary, version = '1.2.0' }, explicitSlotId) {
+  saveGameEntry(gameId, { state, summary, version = '1.7.0' }, explicitSlotId) {
     const slotId = this.getSlotId(explicitSlotId);
     const saves = this.getAllSaves();
     if (!saves[slotId] || typeof saves[slotId] !== 'object') {
       saves[slotId] = {};
     }
     const now = Date.now();
+    const numericSchema = typeof state?.schemaVersion === 'number'
+      ? state.schemaVersion
+      : (typeof state?.version === 'number' ? state.version : 2);
     const entry = {
       ...(state || {}),
+      version: numericSchema,
+      schemaVersion: numericSchema,
+      gameVersion: version,
       _summary: {
         ...(summary || {}),
         updatedAt: now,
         gameVersion: version,
       },
       updatedAt: now,
-      version,
     };
     saves[slotId][gameId] = entry;
     const ok = writeJson(STORAGE_KEYS.SAVES, saves);
@@ -466,21 +471,23 @@ export const DenzPlaySaveManager = {
     const entry = this.getGameEntry(gameId, explicitSlotId);
     if (!entry) return null;
     if (entry._summary) return entry._summary;
+    const tierCap = entry.clubTier === 3 ? 24 : entry.clubTier === 2 ? 14 : 8;
     return {
       clubName: entry.clubName || 'PERON SENJA',
       rating: typeof entry.rating === 'number' ? entry.rating : 1.0,
       cash: typeof entry.cash === 'number' ? entry.cash : 0,
       level: typeof entry.level === 'number' ? entry.level : 1,
       xp: typeof entry.xp === 'number' ? entry.xp : 0,
-      xpMax: typeof entry.xpMax === 'number' ? entry.xpMax : 120,
+      xpMax: typeof entry.xpMax === 'number' ? entry.xpMax : ((entry.level || 1) * 120),
       guests: typeof entry.guests === 'number' ? entry.guests : 0,
-      maxGuests: typeof entry.maxGuests === 'number' ? entry.maxGuests : 12,
+      maxGuests: typeof entry.maxGuests === 'number' ? entry.maxGuests : tierCap,
+      clubTier: entry.clubTier || 1,
       day: typeof entry.dayNumber === 'number' ? entry.dayNumber : 1,
       clock: entry.clock || '21:00',
       goalsCompleted: Array.isArray(entry.claimedMissions) ? entry.claimedMissions.length : 0,
       goalsTotal: 8,
       updatedAt: entry.updatedAt || entry.timestamp || Date.now(),
-      gameVersion: entry.version || '1.2.0',
+      gameVersion: entry.gameVersion || (typeof entry.version === 'string' ? entry.version : '1.2.0'),
     };
   },
 

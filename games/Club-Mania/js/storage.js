@@ -1,5 +1,6 @@
 import { CONFIG } from './config.js';
 import { CATALOG_MAP, getDjBoothTier } from './catalog.js';
+import { APP_VERSION } from './version.js';
 import { DenzPlaySaveManager } from '../../../shared/denzplay-bridge.js';
 
 export const STORAGE_KEY = 'nightclub_city_web_v1';
@@ -51,8 +52,13 @@ export class SaveManager {
       typeof this.app?.progression?.getXpForNextLevel === 'function'
         ? this.app.progression.getXpForNextLevel(serialized.level || 1)
         : (serialized.level || 1) * 120;
-    const patronsCount = Array.isArray(this.app?.ai?.patrons) ? this.app.ai.patrons.length : 0;
-    const maxPatrons = typeof s.maxPatrons === 'number' ? s.maxPatrons : 12;
+    const patronsCount = Array.isArray(this.app?.ai?.patrons)
+      ? this.app.ai.patrons.length
+      : (Array.isArray(this.app?.crowd?.patrons) ? this.app.crowd.patrons.length : 0);
+    const tierCap = (serialized.clubTier === 3 ? 24 : serialized.clubTier === 2 ? 14 : 8);
+    const maxPatrons = typeof this.app?.build?.totalCapacity === 'number'
+      ? this.app.build.totalCapacity
+      : (typeof s.maxPatrons === 'number' ? s.maxPatrons : tierCap);
     const goalsTotal = Array.isArray(this.app?.missions?.list) ? this.app.missions.list.length : 8;
 
     return {
@@ -62,15 +68,18 @@ export class SaveManager {
       level: typeof serialized.level === 'number' ? serialized.level : 1,
       xp: typeof serialized.xp === 'number' ? serialized.xp : 0,
       xpMax,
-      hype: typeof s.hype === 'number' ? Math.round(s.hype) : 0,
+      hype: typeof s.hype === 'number' ? Math.round(s.hype) : (this.app?.build?.totalHype || 0),
       guests: patronsCount,
       maxGuests: maxPatrons,
+      clubTier: serialized.clubTier || 1,
       day: serialized.dayNumber || 1,
       clock: dayClock,
       goalsCompleted: Array.isArray(serialized.claimedMissions) ? serialized.claimedMissions.length : 0,
       goalsTotal,
+      fame: this.app?.celebrity ? this.app.celebrity.fame : undefined,
+      artistVisits: this.app?.celebrity ? this.app.celebrity.getTotalArtistVisits() : undefined,
       updatedAt: Date.now(),
-      gameVersion: '1.6.0',
+      gameVersion: APP_VERSION.semver,
     };
   }
 
@@ -280,6 +289,7 @@ export class SaveManager {
       socialGraph: this.app.crowd?.socialGraph ? this.app.crowd.socialGraph.serialize() : null,
       visualSettings: s.visualSettings ? { ...s.visualSettings } : null,
       economy: this.app.economy ? this.app.economy.serialize() : null,
+      celebrity: this.app.celebrity ? this.app.celebrity.serialize() : null,
       dj: s.dj ? { ...s.dj, skills: { ...s.dj.skills }, hiredDjIds: [...s.dj.hiredDjIds] } : null,
       dance: s.dance ? { ...s.dance, unlockedMoves: [...s.dance.unlockedMoves], choreography: [...s.dance.choreography] } : null,
       dayNumber: s.dayNumber || 1,
@@ -326,7 +336,7 @@ export class SaveManager {
         DenzPlaySaveManager.saveGameEntry('club-mania', {
           state: data,
           summary,
-          version: '1.6.0',
+          version: APP_VERSION.semver,
         });
         this._flashSavedBadge();
       }
