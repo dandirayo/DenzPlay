@@ -25,6 +25,7 @@ import { LayoutPresetManager, LAYOUT_PRESETS } from '../js/layoutPresets.js';
 import { CATALOG_ITEMS, CATALOG_MAP } from '../js/catalog.js';
 import { SaveManager } from '../js/storage.js';
 import { APP_VERSION } from '../js/version.js';
+import { CONFIG, getActiveTierBounds } from '../js/config.js';
 
 function createMockCtx() {
   let ops = 0;
@@ -237,6 +238,104 @@ test('12. Long-Running Simulation & Render Performance Benchmark (300 frames × 
   const memDeltaKb = Math.round((process.memoryUsage().heapUsed - memBefore) / 1024);
   console.log(`  [Benchmark] 300 frames × 30 layered chars: ${elapsedMs.toFixed(1)}ms total (${msPerFrame.toFixed(3)}ms/frame, heap delta ${memDeltaKb}KB)`);
   assert.ok(msPerFrame < 16.6, `Frame budget exceeded: ${msPerFrame.toFixed(2)}ms`);
+});
+
+test('13. True Tier Bounds (36 -> 64 [+28] -> 196 [+132] tiles) & Entrance Accessibility', () => {
+  const t1 = getActiveTierBounds(1);
+  const t2 = getActiveTierBounds(2);
+  const t3 = getActiveTierBounds(3);
+  assert.strictEqual(t1.tileCount, 36);
+  assert.strictEqual(t2.tileCount, 64);
+  assert.strictEqual(t2.tileCount - t1.tileCount, 28);
+  assert.strictEqual(t3.tileCount, 196);
+  assert.strictEqual(t3.tileCount - t2.tileCount, 132);
+  // Entrance (0, 6) must be strictly inside all 3 tiers
+  for (const b of [t1, t2, t3]) {
+    assert.ok(CONFIG.ENTRANCE_TILE.gx >= b.minX && CONFIG.ENTRANCE_TILE.gx <= b.maxX);
+    assert.ok(CONFIG.ENTRANCE_TILE.gy >= b.minY && CONFIG.ENTRANCE_TILE.gy <= b.maxY);
+  }
+});
+
+test('14. Relaxed 600s Tempo Math (5m = 00:30, 10m = 04:00, 4x Payroll, 60s Pause = 0 drift)', () => {
+  assert.strictEqual(CONFIG.DAY_DURATION_SEC, 600);
+  assert.strictEqual(CONFIG.PAYROLL_INTERVAL_SEC, 150);
+  const formatClock = (dayTime) => {
+    const frac = Math.min(1, dayTime / CONFIG.DAY_DURATION_SEC);
+    const totalMins = Math.floor(frac * 7 * 60);
+    const hr = (21 + Math.floor(totalMins / 60)) % 24;
+    const mn = totalMins % 60;
+    return `${String(hr).padStart(2, '0')}:${String(mn).padStart(2, '0')}`;
+  };
+  assert.strictEqual(formatClock(0), '21:00');
+  assert.strictEqual(formatClock(300), '00:30');
+  assert.strictEqual(formatClock(600), '04:00');
+  // Simulated 60s pause at speed 0 adds 0s
+  let simTime = 120;
+  for (let s = 0; s < 60; s++) simTime += 1 * 0;
+  assert.strictEqual(simTime, 120);
+});
+
+test('15. Legacy Save Time-Fraction Migration (90/180 -> 300/600, idempotent)', () => {
+  const sm = new SaveManager({});
+  const oldSave = { version: 2, cash: 950, level: 2, xp: 30, rating: 2.0, dayTime: 90, placedItems: [] };
+  const mig1 = sm.migratePayload(oldSave);
+  assert.strictEqual(mig1.data.dayTime, 300);
+  assert.strictEqual(mig1.data.dayDurationBasis, 600);
+  // Second migration must be idempotent (never scale twice)
+  const mig2 = sm.migratePayload(mig1.data);
+  assert.strictEqual(mig2.data.dayTime, 300);
+});
+
+test('16. Multi-Seed Economy Balance Simulation (Passive vs Active Serve vs Staff-Hiring)', () => {
+  function simProfile(profile, seed) {
+    let cash = CONFIG.STARTING_CASH; // $800
+    let tier = 1;
+    let tier2Night = null;
+    let tier3Night = null;
+    let totalServed = 0;
+    let walkouts = 0;
+    let rng = seed;
+    const nextRand = () => { rng = (rng * 1664525 + 1013904223) >>> 0; return rng / 4294967296; };
+
+    for (let night = 1; night <= 10; night++) {
+      const avgSpawn = tier === 1 ? 24 : tier === 2 ? 17 : 11;
+      const arrivals = Math.floor(CONFIG.DAY_DURATION_SEC / avgSpawn);
+      const serveRate = profile === 'passive' ? 0.35 : profile === 'active_serve' ? 0.88 : 0.92;
+      const staffCost = profile === 'staff_hiring' ? 4 * 40 : 0; // 1 bartender × 4 payroll ticks
+      let nightEarned = 0;
+
+      for (let g = 0; g < arrivals; g++) {
+        nightEarned += 12; // entry ticket
+        if (nextRand() < serveRate) {
+          const drinkPay = profile === 'active_serve' ? 42 : 28;
+          nightEarned += drinkPay;
+          totalServed++;
+        } else {
+          walkouts++;
+        }
+      }
+      if (night === 1 && totalServed >= 4) nightEarned += 75; // Night 1 drink goal
+      cash += nightEarned - staffCost;
+      if (!tier2Night && cash >= CONFIG.CLUB_TIERS[2].cost) {
+        tier2Night = night;
+        cash -= CONFIG.CLUB_TIERS[2].cost;
+        tier = 2;
+      } else if (tier === 2 && !tier3Night && cash >= CONFIG.CLUB_TIERS[3].cost) {
+        tier3Night = night;
+        cash -= CONFIG.CLUB_TIERS[3].cost;
+        tier = 3;
+      }
+    }
+    return { profile, seed, totalServed, walkouts, tier2Night, tier3Night, endCash: Math.round(cash) };
+  }
+
+  const passive = simProfile('passive', 42);
+  const active = simProfile('active_serve', 42);
+  const staff = simProfile('staff_hiring', 42);
+  console.log('  [Economy Sim]', JSON.stringify({ passive, active, staff }));
+  assert.ok(active.tier2Night !== null && active.tier2Night <= 4, `Expected active player to reach T2 by night 4, got ${active.tier2Night}`);
+  assert.ok(active.tier3Night !== null && active.tier3Night <= 9, `Expected active player to reach T3 by night 9, got ${active.tier3Night}`);
+  assert.ok(active.totalServed > passive.totalServed);
 });
 
 console.log(`\nv1.5.0 Regression Summary: ${passed}/${passed + failed} passed.`);

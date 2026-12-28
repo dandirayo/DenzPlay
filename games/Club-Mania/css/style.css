@@ -2614,3 +2614,73 @@ textarea#save-json-area {
     width: auto;
   }
 }
+
+/* === v1.5.0 Tempo Speed Chips & Pre-Open "Buka Klub" Banner === */
+.hud-speed-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 4px;
+}
+
+.speed-chip {
+  background: transparent;
+  border: 1px solid transparent;
+  color: #cbd5e1;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 6px;
+  border-radius: 6px;
+  cursor: pointer;
+  line-height: 1;
+}
+
+.speed-chip.active {
+  background: rgba(40, 233, 245, 0.2);
+  border-color: rgba(40, 233, 245, 0.65);
+  color: #28e9f5;
+}
+
+.open-club-banner {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  top: 72px;
+  width: min(540px, calc(100vw - 24px));
+  background: rgba(16, 19, 41, 0.95);
+  border: 1px solid rgba(100, 232, 170, 0.55);
+  border-radius: 14px;
+  padding: 12px 14px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  z-index: 44;
+  box-shadow: 0 12px 32px rgba(4, 6, 18, 0.68);
+  backdrop-filter: blur(10px);
+}
+
+.open-club-text {
+  flex: 1 1 260px;
+  font-size: 12.5px;
+  color: #e2e8f0;
+}
+
+.open-club-text strong {
+  color: #64e8aa;
+  font-size: 13.5px;
+  display: block;
+  margin-bottom: 3px;
+}
+
+.open-club-text p {
+  margin: 0;
+  line-height: 1.4;
+}
+
+.open-club-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}

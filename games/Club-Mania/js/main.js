@@ -110,6 +110,10 @@ class NightclubApp {
       venues: getDefaultVenueState(),
       dayNumber: 1,
       dayTime: 0,
+      dayDurationBasis: CONFIG.DAY_DURATION_SEC || 600,
+      simSpeed: CONFIG.TEMPO?.defaultSpeed || 1.0,
+      clubOpen: false,
+      night1GoalClaimed: false,
       clubTier: 1,
       dailyLedger: { grossIncome: 0, staffWages: 0, djFees: 0 },
       missionProgress: {},
@@ -198,6 +202,10 @@ class NightclubApp {
       }
       this.state.dayNumber = typeof saved.dayNumber === 'number' && saved.dayNumber >= 1 ? saved.dayNumber : 1;
       this.state.dayTime = typeof saved.dayTime === 'number' && saved.dayTime >= 0 ? saved.dayTime : 0;
+      this.state.dayDurationBasis = saved.dayDurationBasis || CONFIG.DAY_DURATION_SEC || 600;
+      this.state.simSpeed = typeof saved.simSpeed === 'number' ? saved.simSpeed : (CONFIG.TEMPO?.defaultSpeed || 1.0);
+      this.state.clubOpen = saved.clubOpen !== false; // Saved clubs resume open
+      this.state.night1GoalClaimed = Boolean(saved.night1GoalClaimed);
       if (typeof saved.clubTier === 'number' && CONFIG.CLUB_TIERS[saved.clubTier]) {
         this.state.clubTier = saved.clubTier;
       } else {
@@ -1053,6 +1061,7 @@ class NightclubApp {
 
   closeAllOverlays() {
     this.wardrobe?.stopPreviewLoop();
+    if (this.engine) this.engine.expandPreviewTier = null;
     document.getElementById('drawer-shop').classList.add('hidden');
     document.querySelectorAll('.modal-backdrop').forEach((m) => {
       if (m.id !== 'pause-overlay') m.classList.add('hidden');
@@ -1158,6 +1167,10 @@ class NightclubApp {
 
   openExpandModal() {
     this.closeAllOverlays();
+    const curTier = this.state.clubTier || 1;
+    if (this.engine) {
+      this.engine.expandPreviewTier = curTier < 3 ? curTier + 1 : null;
+    }
     this.renderExpandModal();
     document.getElementById('modal-expand-club')?.classList.remove('hidden');
     this.audio.sfxClick();
@@ -1167,22 +1180,36 @@ class NightclubApp {
     const list = document.getElementById('expand-tiers-list');
     if (!list) return;
     const curTier = this.state.clubTier || 1;
+    const curDef = CONFIG.CLUB_TIERS[curTier] || CONFIG.CLUB_TIERS[1];
+    const curTiles = curDef.size * curDef.size;
     list.innerHTML = '';
 
     for (const tierNum of [1, 2, 3]) {
       const def = CONFIG.CLUB_TIERS[tierNum];
+      const tiles = def.size * def.size;
+      const addedTiles = Math.max(0, tiles - curTiles);
       const unlocked = curTier >= tierNum;
       const isNext = tierNum === curTier + 1;
       const meetsLv = (this.state.level || 1) >= def.reqLevel;
       const meetsCash = (this.state.cash || 0) >= def.cost;
+      const afterBal = Math.floor((this.state.cash || 0) - def.cost);
+      const missingParts = [];
+      if (!meetsLv) missingParts.push(`Kurang ${def.reqLevel - (this.state.level || 1)} LV`);
+      if (!meetsCash) missingParts.push(`Kurang $${Math.ceil(def.cost - (this.state.cash || 0)).toLocaleString()}`);
 
       const card = document.createElement('div');
       card.className = `list-card${unlocked ? ' ready' : ''}`;
       card.innerHTML = `
         <div class="list-card-info">
-          <div class="list-card-title">Tier ${def.tier}: ${def.name} <span class="meta-caption">(${def.size}×${def.size} tile &bull; Maks ${def.maxGuests} Tamu)</span></div>
-          <div class="list-card-sub">${def.desc}</div>
-          <div class="list-card-rewards">${def.cost === 0 ? 'Starter Room' : `Syarat: LV ${def.reqLevel} &bull; Biaya: $${def.cost.toLocaleString()}`}</div>
+          <div class="list-card-title">Tier ${def.tier}: ${def.name} <span class="meta-caption">(${def.size}×${def.size} = ${tiles} petak &bull; Maks ${def.maxGuests} Tamu)</span></div>
+          <div class="list-card-sub">${def.desc}${isNext ? ` <b>(+${addedTiles} petak baru)</b>` : ''}</div>
+          <div class="list-card-rewards">${
+            def.cost === 0
+              ? 'Starter Room (36 petak)'
+              : isNext
+                ? `Syarat: LV ${def.reqLevel} &bull; Biaya: $${def.cost.toLocaleString()} &bull; ${meetsCash ? `Saldo sesudah: $${afterBal.toLocaleString()}` : missingParts.join(' &bull; ')}`
+                : `Syarat: LV ${def.reqLevel} &bull; Biaya: $${def.cost.toLocaleString()}`
+          }</div>
         </div>
       `;
 
@@ -1191,11 +1218,11 @@ class NightclubApp {
       if (unlocked) {
         btn.className = 'btn btn-cyan btn-sm';
         btn.disabled = true;
-        btn.textContent = curTier === tierNum ? 'ACTIVE' : 'UNLOCKED';
+        btn.textContent = tierNum === 3 && curTier === 3 ? 'MAX' : curTier === tierNum ? 'ACTIVE' : 'UNLOCKED';
       } else if (isNext) {
         btn.className = 'btn btn-green btn-sm';
         btn.disabled = !(meetsLv && meetsCash);
-        btn.textContent = !meetsLv ? `LOCKED (LV ${def.reqLevel})` : `EXPAND $${def.cost.toLocaleString()}`;
+        btn.textContent = !meetsLv ? `LOCKED (LV ${def.reqLevel})` : !meetsCash ? `KURANG $${Math.ceil(def.cost - (this.state.cash || 0)).toLocaleString()}` : `EXPAND $${def.cost.toLocaleString()}`;
         btn.addEventListener('click', () => {
           if (this.build.expandClub()) this.renderExpandModal();
         });
@@ -1295,33 +1322,94 @@ class NightclubApp {
     }
   }
 
+  isSimulationPaused() {
+    if (this.inMainMenu) return true;
+    if (this.state.clubOpen === false) return true;
+    if ((this.state.simSpeed ?? 1) <= 0) return true;
+    if (this.engine?.isPaused || this.dayReportOpen) return true;
+    if (this.build && this.build.mode && this.build.mode !== 'NORMAL') return true;
+    if (typeof document !== 'undefined') {
+      if (document.hidden) return true;
+      const expandModal = document.getElementById('modal-expand-club');
+      if (expandModal && !expandModal.classList.contains('hidden')) return true;
+    }
+    return false;
+  }
+
+  setSimSpeed(speed) {
+    const val = speed === 0 ? 0 : speed >= 1.5 ? 1.5 : 1.0;
+    this.state.simSpeed = val;
+    if (typeof document !== 'undefined') {
+      document.querySelectorAll('.speed-chip').forEach((el) => {
+        const s = Number(el.dataset.speed);
+        el.classList.toggle('active', s === val);
+      });
+    }
+    this.storage.save(true);
+  }
+
+  openClubDoors() {
+    this.state.clubOpen = true;
+    if (typeof document !== 'undefined') {
+      document.getElementById('open-club-banner')?.classList.add('hidden');
+    }
+    this.audio.sfxClick();
+    this.showToast('Klub dibuka! Tamu pertama akan tiba dalam 5–8 detik.', 'toast-green', 3000);
+    this.storage.save(true);
+  }
+
+  _syncOpenClubBanner() {
+    if (typeof document === 'undefined') return;
+    const banner = document.getElementById('open-club-banner');
+    if (!banner) return;
+    if (!this.inMainMenu && this.state.clubOpen === false) {
+      const hintEl = document.getElementById('open-club-hint');
+      if (hintEl && this.isDemoMode) {
+        hintEl.innerHTML = 'Waktu berhenti sampai kamu siap. <b>Info Demo:</b> 1 malam santai (10 mnt) lebih panjang dari batas demo 5 mnt — progresmu akan tersimpan otomatis saat login. Tap 🍹 untuk <b>Serve</b> (4 minuman = +$75).';
+      }
+      banner.classList.remove('hidden');
+    } else {
+      banner.classList.add('hidden');
+    }
+  }
+
   update(dt) {
-    if (this.beatNoteCooldown > 0) this.beatNoteCooldown -= dt;
-    this.audio.update(dt);
+    const safeDt = Math.max(0, Math.min(0.1, dt || 0.016));
+    if (this.engine) this.engine.lastDt = safeDt;
+    if (this.beatNoteCooldown > 0) this.beatNoteCooldown -= safeDt;
+    this.audio.update(safeDt);
     // While on Main Menu, only animate subtle background lights/beats without mutating economy
     if (this.inMainMenu) return;
 
-    this.crowd.update(dt);
-    this.gameplay.update(dt);
-    this.events.update(dt);
-    this.incidents.update(dt);
-    this.dj.update(dt);
-    this.dance.update(dt);
-    this.nightMode.update(dt);
-    this.progression.update(dt);
-    this.particles.update(dt);
-    this.storage.update(dt);
-    this._checkDemoGate(dt);
+    this._syncOpenClubBanner();
+    this.particles.update(safeDt);
 
-    // Sandbox Day Cycle (21:00 -> 04:00) & Hourly Staff Payroll (every 45s)
+    // Separate business simulation clock from animation/audio clock
+    if (this.isSimulationPaused()) return;
+    const simDt = safeDt * (this.state.simSpeed || 1.0);
+
+    this.crowd.update(simDt);
+    this.gameplay.update(simDt);
+    this.events.update(simDt);
+    this.incidents.update(simDt);
+    this.dj.update(simDt);
+    this.dance.update(simDt);
+    this.nightMode.update(simDt);
+    this.progression.update(simDt);
+    this.storage.update(simDt);
+    this._checkDemoGate(simDt);
+
+    // Sandbox Day Cycle (21:00 -> 04:00 = 600s relaxed default) & 4x Nightly Payroll (25/50/75/100%)
     if (!this.nightMode.isActive() && !this.dayReportOpen) {
-      this.payrollTimer += dt;
-      if (this.payrollTimer >= (CONFIG.PAYROLL_INTERVAL_SEC || 45)) {
-        this.payrollTimer -= (CONFIG.PAYROLL_INTERVAL_SEC || 45);
+      const dayDur = CONFIG.DAY_DURATION_SEC || 600;
+      const payrollInt = CONFIG.PAYROLL_INTERVAL_SEC || (dayDur / 4);
+      this.payrollTimer += simDt;
+      if (this.payrollTimer >= payrollInt) {
+        this.payrollTimer -= payrollInt;
         this._processHourlyPayroll();
       }
-      this.state.dayTime = (this.state.dayTime || 0) + dt;
-      if (this.state.dayTime >= (CONFIG.DAY_DURATION_SEC || 180)) {
+      this.state.dayTime = (this.state.dayTime || 0) + simDt;
+      if (this.state.dayTime >= dayDur) {
         this._openDaySummary();
       } else {
         this.updateHud();
@@ -1379,6 +1467,23 @@ class NightclubApp {
     bindCheck('chk-low-power', 'lowPower');
 
     document.getElementById('btn-close-guest-card')?.addEventListener('click', () => this.closeGuestCard());
+    document.getElementById('btn-open-club')?.addEventListener('click', () => this.openClubDoors());
+    document.getElementById('btn-skip-open-guide')?.addEventListener('click', () => this.openClubDoors());
+    document.querySelectorAll('.speed-chip').forEach((btn) => {
+      btn.addEventListener('click', () => this.setSimSpeed(Number(btn.dataset.speed)));
+    });
+    // Sync initial speed button highlight
+    this.setSimSpeed(typeof this.state.simSpeed === 'number' ? this.state.simSpeed : 1.0);
+    // Clear expand preview when expand modal closes
+    document.querySelector('[data-close="modal-expand-club"]')?.addEventListener('click', () => {
+      if (this.engine) this.engine.expandPreviewTier = null;
+    });
+    // Never catch up lost time when tab returns from background
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && this.engine) {
+        this.engine.lastFrame = performance.now();
+      }
+    });
     document.querySelectorAll('[data-guest-action]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const p = this.crowd.patrons.find((o) => o.uid === this.selectedPatronUid);

@@ -515,6 +515,11 @@ export class IncidentManager {
       return;
     }
     this.cooldown -= dt;
+    // No negative incidents during the first 3 active minutes (180s) of Night 1
+    const isNight1Grace =
+      (this.app?.state?.dayNumber || 1) === 1 &&
+      (this.app?.state?.dayTime || 0) < 180;
+    if (isNight1Grace) return;
     if (this.cooldown <= 0 && this.app.crowd.patrons.length >= 3 && !this.app.nightMode?.isActive()) {
       this.triggerRandom();
     }

@@ -48,8 +48,23 @@ export const CONFIG = {
       desc: 'Ukuran penuh 14×14 tile — panggung megah, kapasitas 24 tamu & 3 moving spotlight penuh.',
     },
   },
-  DAY_DURATION_SEC: 180,
-  PAYROLL_INTERVAL_SEC: 45,
+  DAY_DURATION_SEC: 600,
+  PAYROLL_INTERVAL_SEC: 150, // 4 payroll ticks per 600s night (25%, 50%, 75%, 100%)
+  TEMPO: {
+    defaultSpeed: 1.0,
+    normalSpeed: 1.5,
+    firstArrivalMinSec: 5,
+    firstArrivalMaxSec: 8,
+    tierSpawnIntervalSec: {
+      1: [18, 30],
+      2: [12, 22],
+      3: [8, 15],
+    },
+    barPatienceTier1Sec: [35, 50],
+    incidentGraceSecNight1: 180, // No negative incidents in first 3 active minutes of Night 1
+    night1DrinkGoal: 4,
+    night1DrinkBonus: 75,
+  },
   CAMERA: {
     minZoom: 0.55,
     maxZoom: 1.8,
@@ -87,3 +102,18 @@ export const CONFIG = {
     progressive: { id: 'progressive', name: 'Progressive Pulse', bpm: 122, color: '#38bdf8', bassFreq: 51.9 },
   },
 };
+
+export function getActiveTierBounds(clubTier = 1) {
+  const t = CONFIG.CLUB_TIERS[clubTier] || CONFIG.CLUB_TIERS[1];
+  return {
+    tier: t.tier,
+    name: t.name,
+    size: t.size,
+    minX: t.minX,
+    minY: t.minY,
+    maxX: t.maxX,
+    maxY: t.maxY,
+    tileCount: (t.maxX - t.minX + 1) * (t.maxY - t.minY + 1),
+    maxGuests: t.maxGuests,
+  };
+}

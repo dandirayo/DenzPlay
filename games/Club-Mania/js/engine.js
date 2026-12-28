@@ -1,4 +1,4 @@
-import { CONFIG } from './config.js';
+import { CONFIG, getActiveTierBounds } from './config.js';
 import { SpriteRenderer, gridToWorld } from './assets.js';
 
 export class GameEngine {
@@ -51,6 +51,8 @@ export class GameEngine {
     this.cameraPreset = 'GAMEPLAY'; // OVERVIEW | GAMEPLAY | CLOSE_UP | FOLLOW_OWNER | CINEMATIC
     this.cinematicTimer = 0;
     this.lastDt = 0.016;
+    this.expandPreviewTier = null; // Set to 2 or 3 only while Expand Club preview is open
+    this.expandFlashTimer = 0;
 
     this._handleResize();
     this.fitCameraToViewport(true);
@@ -106,6 +108,28 @@ export class GameEngine {
     return { left, right: left + dw, top, bottom: top + dh, dw, dh };
   }
 
+  _computeActiveBoundingBox() {
+    const b = getActiveTierBounds(this.app?.state?.clubTier || 1);
+    const cTop = gridToWorld(b.minX, b.minY);
+    const cRight = gridToWorld(b.maxX + 1, b.minY);
+    const cBot = gridToWorld(b.maxX + 1, b.maxY + 1);
+    const cLeft = gridToWorld(b.minX, b.maxY + 1);
+    const minWorldX = cLeft.x - CONFIG.TILE_W * 1.1; // includes entrance red carpet & bollards
+    const maxWorldX = cRight.x + CONFIG.TILE_W * 0.65;
+    const minWorldY = cTop.y - CONFIG.WALL_HEIGHT - 28;
+    const maxWorldY = cBot.y + 34;
+    return {
+      minX: minWorldX,
+      maxX: maxWorldX,
+      minY: minWorldY,
+      maxY: maxWorldY,
+      width: maxWorldX - minWorldX,
+      height: maxWorldY - minWorldY,
+      centerX: (minWorldX + maxWorldX) / 2,
+      centerY: (minWorldY + maxWorldY) / 2,
+    };
+  }
+
   _computeFitZoom() {
     const hudTopEl = document.getElementById('hud-top');
     const hudBotEl = document.getElementById('hud-bottom');
@@ -114,12 +138,9 @@ export class GameEngine {
 
     const availW = Math.max(260, this.width - 28);
     const availH = Math.max(220, this.height - topH - botH - 24);
+    const box = this._computeActiveBoundingBox();
 
-    // Isometric club diamond + exterior apron + wall height bounding dimensions
-    const clubW = (CONFIG.GRID_SIZE + 3.2) * CONFIG.TILE_W;
-    const clubH = (CONFIG.GRID_SIZE + 3.2) * CONFIG.TILE_H + CONFIG.WALL_HEIGHT + 30;
-
-    return Math.min(availW / clubW, availH / clubH);
+    return Math.min(availW / box.width, availH / box.height);
   }
 
   getMinZoom() {
@@ -149,14 +170,14 @@ export class GameEngine {
 
     const targetZoom = this._computeFitZoom();
     const minZ = this.getMinZoom();
-    const maxZ = this.width >= 1024 ? 1.05 : 0.98;
+    const maxZ = this.width >= 1024 ? 1.45 : 1.32;
     const nextZoom = Math.max(minZ, Math.min(maxZ, targetZoom));
 
-    // Vertically center the club inside the safe space between #hud-top and #hud-bottom
+    // Vertically center the ACTIVE tier lounge inside the safe space between #hud-top and #hud-bottom
     const safeCenterOffset = (topH - botH) / 2;
-    const isoCenterY = (CONFIG.GRID_SIZE * CONFIG.TILE_H - CONFIG.WALL_HEIGHT * 0.45) / 2;
-    const nextX = 0;
-    const nextY = -isoCenterY + safeCenterOffset / nextZoom;
+    const box = this._computeActiveBoundingBox();
+    const nextX = -box.centerX;
+    const nextY = -box.centerY + safeCenterOffset / nextZoom;
 
     this.targetZoom = nextZoom;
     this.targetCamX = nextX;
@@ -592,6 +613,7 @@ export class GameEngine {
     this._renderClubExterior(ctx, renderState);
     this._renderWalls(ctx, renderState);
     this._renderFloor(ctx, renderState);
+    this._renderExpandPreview(ctx, renderState);
     this._renderHighlights(ctx, renderState);
     this._renderEntities(ctx, renderState);
     this.app.particles.renderSpotlights(ctx, renderState);
@@ -703,23 +725,23 @@ export class GameEngine {
   }
 
   _renderClubExterior(ctx, state) {
-    const N = CONFIG.GRID_SIZE;
+    const b = getActiveTierBounds(state.clubTier || 1);
     const venueId = state.venueId || 'peron_senja';
     const pal = state.venuePalette || CONFIG.COLORS;
-    const accent = pal.accent || state.genreColor || '#00f0ff';
+    const accent = pal.accent || state.genreColor || '#28E9F5';
     const beat = state.beatIntensity || 0;
     const time = state.time || 0;
 
-    // Sleek 3D club foundation tightly framing the 14x14 club so surrounding generated isometric streets/piers stay fully visible
-    const topP = gridToWorld(0, 0);
-    const rightP = gridToWorld(N, 0);
-    const botP = gridToWorld(N, N);
-    const leftP = gridToWorld(0, N);
+    // 3D club foundation tightly framing ONLY the active tier (6x6, 8x8, or 14x14)
+    const topP = gridToWorld(b.minX, b.minY);
+    const rightP = gridToWorld(b.maxX + 1, b.minY);
+    const botP = gridToWorld(b.maxX + 1, b.maxY + 1);
+    const leftP = gridToWorld(b.minX, b.maxY + 1);
     const slabH = 14;
 
     ctx.save();
 
-    // Soft ambient contact shadow beneath the 14x14 club
+    // Soft ambient contact shadow beneath active lounge
     ctx.fillStyle = 'rgba(0, 0, 0, 0.52)';
     ctx.beginPath();
     ctx.moveTo(leftP.x - 10, leftP.y + slabH + 6);
@@ -729,11 +751,11 @@ export class GameEngine {
     ctx.closePath();
     ctx.fill();
 
-    // Dermaga Kaca: subtle animated harbor ripple halo around club pier
+    // Dermaga Kaca: subtle animated harbor ripple halo around active club pier
     if (venueId === 'dermaga_kaca') {
-      const wOrig = gridToWorld(-0.45, -0.45);
+      const wOrig = gridToWorld(b.minX - 0.45, b.minY - 0.45);
       SpriteRenderer.drawIsoDiamond(
-        ctx, wOrig.x, wOrig.y + slabH + 2, N + 0.9, N + 0.9,
+        ctx, wOrig.x, wOrig.y + slabH + 2, b.size + 0.9, b.size + 0.9,
         `rgba(14, 72, 96, ${0.26 + Math.sin(time * 2) * 0.05})`,
         'rgba(95, 244, 210, 0.35)', 1.4
       );
@@ -792,11 +814,11 @@ export class GameEngine {
   }
 
   _renderWalls(ctx, state) {
-    const N = CONFIG.GRID_SIZE;
+    const b = getActiveTierBounds(state.clubTier || 1);
     const WH = CONFIG.WALL_HEIGHT;
-    const topC = gridToWorld(0, 0);
-    const leftC = gridToWorld(0, N);
-    const rightC = gridToWorld(N, 0);
+    const topC = gridToWorld(b.minX, b.minY);
+    const leftC = gridToWorld(b.minX, b.maxY + 1);
+    const rightC = gridToWorld(b.maxX + 1, b.minY);
 
     const pal = state.venuePalette || CONFIG.COLORS;
     const lGrad = ctx.createLinearGradient(0, topC.y - WH, 0, leftC.y);
@@ -833,14 +855,14 @@ export class GameEngine {
     ctx.save();
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.06)';
     ctx.lineWidth = 1;
-    for (let i = 2; i < N; i += 2) {
-      const lp = gridToWorld(0, i);
+    for (let i = 2; i < b.size; i += 2) {
+      const lp = gridToWorld(b.minX, b.minY + i);
       ctx.beginPath();
       ctx.moveTo(lp.x, lp.y - WH + 6);
       ctx.lineTo(lp.x, lp.y - 4);
       ctx.stroke();
 
-      const rp = gridToWorld(i, 0);
+      const rp = gridToWorld(b.minX + i, b.minY);
       ctx.beginPath();
       ctx.moveTo(rp.x, rp.y - WH + 6);
       ctx.lineTo(rp.x, rp.y - 4);
@@ -1000,10 +1022,12 @@ export class GameEngine {
     ctx.fillText('CLUB', 0, 0.5);
     ctx.restore();
 
-    // Wall of Fame / Famous Board plaque on right-back wall (Phase 6.1 exact wallSlope alignment)
+    // Wall of Fame / Famous Board plaque on active right-back wall (exact wallSlope alignment)
     const fCount = (this.app.state.famousBoard || []).length;
-    const w1 = gridToWorld(5, 0);
-    const w2 = gridToWorld(8.2, 0);
+    const fbStart = Math.min(b.maxX - 1.5, b.minX + Math.max(1.2, b.size * 0.35));
+    const fbEnd = Math.min(b.maxX + 0.6, fbStart + 2.8);
+    const w1 = gridToWorld(fbStart, b.minY);
+    const w2 = gridToWorld(fbEnd, b.minY);
     const fMidX = (w1.x + w2.x) / 2;
     const fMidY = (w1.y + w2.y) / 2 - 52;
     const wallSlope = (w2.y - w1.y) / (w2.x - w1.x);
@@ -1051,55 +1075,47 @@ export class GameEngine {
     if (!octx) return null;
 
     octx.translate(ox, oy);
-    for (let gx = 0; gx < N; gx++) {
-      for (let gy = 0; gy < N; gy++) {
+    // Render ONLY active interior tiles (minX..maxX, minY..maxY): 36 for T1, 64 for T2, 196 for T3
+    for (let gx = tierDef.minX; gx <= tierDef.maxX; gx++) {
+      for (let gy = tierDef.minY; gy <= tierDef.maxY; gy++) {
         const p = gridToWorld(gx, gy);
-        const inside = gx >= tierDef.minX && gx <= tierDef.maxX && gy >= tierDef.minY && gy <= tierDef.maxY;
-        if (inside) {
-          const fill = (gx + gy) % 2 === 0 ? floorA : floorB;
-          SpriteRenderer.drawIsoDiamond(octx, p.x, p.y, 1, 1, fill, CONFIG.COLORS.floorGridLine, 0.85);
-        } else {
-          // Architectural exterior terrace / expansion partition tiles (never raw empty black void)
-          const extFill = (gx + gy) % 2 === 0 ? 'rgba(22, 20, 42, 0.88)' : 'rgba(18, 16, 36, 0.88)';
-          const extStroke = 'rgba(120, 102, 178, 0.14)';
-          SpriteRenderer.drawIsoDiamond(octx, p.x, p.y, 1, 1, extFill, extStroke, 0.6);
-        }
+        const fill = (gx + gy) % 2 === 0 ? floorA : floorB;
+        SpriteRenderer.drawIsoDiamond(octx, p.x, p.y, 1, 1, fill, CONFIG.COLORS.floorGridLine, 0.85);
       }
     }
-    if (tierDef.tier < 3) {
-      // Architectural glass/neon partition border around active room
-      const origin = gridToWorld(tierDef.minX, tierDef.minY);
-      SpriteRenderer.drawIsoDiamond(
-        octx,
-        origin.x,
-        origin.y,
-        tierDef.size,
-        tierDef.size,
-        'rgba(40, 233, 245, 0.025)',
-        'rgba(40, 233, 245, 0.62)',
-        2.2,
-      );
-      // Subtle future expansion zone badge on locked terrace
-      const badgePos = gridToWorld(Math.min(N - 2, tierDef.maxX + 2), Math.min(N - 2, tierDef.minY + 2));
-      octx.save();
-      octx.fillStyle = 'rgba(16, 19, 41, 0.82)';
-      octx.strokeStyle = 'rgba(255, 198, 102, 0.45)';
-      octx.lineWidth = 1.2;
-      octx.beginPath();
-      octx.roundRect(badgePos.x - 44, badgePos.y - 10, 88, 20, 6);
-      octx.fill();
-      octx.stroke();
-      octx.fillStyle = '#FFC666';
-      octx.font = '700 8px system-ui, sans-serif';
-      octx.textAlign = 'center';
-      octx.fillText(`EXPAND TIER ${tierDef.tier + 1}`, badgePos.x, badgePos.y + 3);
-      octx.restore();
-    }
     const mat = gridToWorld(CONFIG.ENTRANCE_TILE.gx, CONFIG.ENTRANCE_TILE.gy);
-    SpriteRenderer.drawIsoDiamond(octx, mat.x, mat.y, 1, 1, 'rgba(0, 240, 255, 0.14)', 'rgba(0, 240, 255, 0.55)', 1.5);
+    SpriteRenderer.drawIsoDiamond(octx, mat.x, mat.y, 1, 1, 'rgba(40, 233, 245, 0.14)', 'rgba(40, 233, 245, 0.55)', 1.5);
 
     this._floorCache = { key, canvas: off, ox, oy };
     return this._floorCache;
+  }
+
+  _renderExpandPreview(ctx, state) {
+    const nextTier = this.expandPreviewTier;
+    if (!nextTier) return;
+    const curB = getActiveTierBounds(state.clubTier || 1);
+    const nextB = getActiveTierBounds(nextTier);
+    if (nextB.tier <= curB.tier) return;
+
+    ctx.save();
+    for (let gx = nextB.minX; gx <= nextB.maxX; gx++) {
+      for (let gy = nextB.minY; gy <= nextB.maxY; gy++) {
+        const inCur = gx >= curB.minX && gx <= curB.maxX && gy >= curB.minY && gy <= curB.maxY;
+        if (inCur) continue; // Highlight ONLY the newly added tiles (+28 for T2, +132 for T3)
+        const p = gridToWorld(gx, gy);
+        SpriteRenderer.drawIsoDiamond(
+          ctx,
+          p.x,
+          p.y,
+          1,
+          1,
+          'rgba(40, 233, 245, 0.16)',
+          'rgba(40, 233, 245, 0.55)',
+          1.2
+        );
+      }
+    }
+    ctx.restore();
   }
 
   _renderFloor(ctx, state) {

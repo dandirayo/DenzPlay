@@ -121,7 +121,7 @@ export class SaveManager {
       return { futureVersion: true, version, data: parsed };
     }
 
-    // Pure migration v1 -> v2 without mutating input
+    // Pure migration v1 -> v2 + relaxed 600s night basis (one-time) without mutating input
     const migrated = { ...parsed, version: SUPPORTED_SAVE_VERSION };
     if (Array.isArray(parsed.placedItems)) {
       migrated.placedItems = parsed.placedItems.map((entry) => {
@@ -130,6 +130,11 @@ export class SaveManager {
         const rot = hasRot ? entry.rotation : (entry.rotated ? 1 : 0);
         return { ...entry, rotation: rot, rotated: rot % 2 === 1 };
       });
+    }
+    if (typeof migrated.dayTime === 'number' && !migrated.dayDurationBasis) {
+      const frac = Math.max(0, Math.min(1, migrated.dayTime / 180));
+      migrated.dayTime = Math.round(frac * (CONFIG.DAY_DURATION_SEC || 600));
+      migrated.dayDurationBasis = CONFIG.DAY_DURATION_SEC || 600;
     }
     return { futureVersion: false, version: SUPPORTED_SAVE_VERSION, data: migrated };
   }
@@ -270,6 +275,10 @@ export class SaveManager {
       dance: s.dance ? { ...s.dance, unlockedMoves: [...s.dance.unlockedMoves], choreography: [...s.dance.choreography] } : null,
       dayNumber: s.dayNumber || 1,
       dayTime: typeof s.dayTime === 'number' ? s.dayTime : 0,
+      dayDurationBasis: CONFIG.DAY_DURATION_SEC || 600,
+      simSpeed: typeof s.simSpeed === 'number' ? s.simSpeed : 1.0,
+      clubOpen: s.clubOpen !== false,
+      night1GoalClaimed: Boolean(s.night1GoalClaimed),
       clubTier: s.clubTier || 1,
       dailyLedger: s.dailyLedger ? { ...s.dailyLedger } : null,
       venues: s.venues ? { activeVenueId: s.venues.activeVenueId, unlockedVenueIds: [...s.venues.unlockedVenueIds] } : null,

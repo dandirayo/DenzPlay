@@ -43,6 +43,11 @@
         <span id="stat-patrons">0 / 12</span>
       </div>
       <div id="stat-day" class="hud-pill hud-day" aria-label="Club day and clock">DAY 1 &bull; 21:00</div>
+      <div class="hud-pill hud-speed-group" role="group" aria-label="Simulation speed">
+        <button id="btn-speed-pause" class="speed-chip" type="button" data-speed="0" title="Jeda Simulasi">&#10074;&#10074;</button>
+        <button id="btn-speed-1x" class="speed-chip active" type="button" data-speed="1" title="Santai 1x">1&times;</button>
+        <button id="btn-speed-15x" class="speed-chip" type="button" data-speed="1.5" title="Normal 1.5x">1.5&times;</button>
+      </div>
       <div id="night-hud-pill" class="hud-pill hud-night hidden" aria-label="Night shift clock">NIGHT 1 &bull; 0:00</div>
     </div>
 
@@ -85,6 +90,18 @@
     <span id="event-title">HAPPY HOUR</span>
     <span id="event-desc">2x Bar Cash &amp; faster thirst</span>
     <span id="event-timer">30s</span>
+  </div>
+
+  <!-- v1.5.0 Pre-Open Starter Guide & "Buka Klub" Gate -->
+  <div id="open-club-banner" class="open-club-banner hidden" role="region" aria-label="Panduan awal buka klub">
+    <div class="open-club-text">
+      <strong>Mini Lounge (6&times;6) Siap Dibuka!</strong>
+      <p id="open-club-hint">Waktu berhenti sampai kamu siap. Tap tamu dengan ikon 🍹 untuk <b>Serve</b> (Target Malam 1: 4 minuman = +$75), rekrut <b>Staff</b>, cek <b>Goals</b>, lalu <b>Expand</b> saat tabungan cukup.</p>
+    </div>
+    <div class="open-club-actions">
+      <button id="btn-open-club" class="btn btn-green" type="button">BUKA KLUB &#9654;</button>
+      <button id="btn-skip-open-guide" class="btn btn-ghost btn-sm" type="button">Lewati Panduan</button>
+    </div>
   </div>
 
   <!-- Optional FPS Counter -->

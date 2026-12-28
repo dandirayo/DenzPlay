@@ -45,7 +45,7 @@ export class CrowdManager {
     this.staff = [];
     this.messes = []; // { uid, gx, gy, createdAt }
     this.owner = null;
-    this.spawnTimer = 1.6;
+    this.spawnTimer = 5 + Math.random() * 3; // First arrival 5-8s after opening club
     this.nextId = 1;
     this.spawningEnabled = true;
     this.comboCooldown = 0;
@@ -59,7 +59,7 @@ export class CrowdManager {
     this.staff = [];
     this.messes = [];
     this.owner = null;
-    this.spawnTimer = 1.6;
+    this.spawnTimer = 5 + Math.random() * 3; // First arrival 5-8s after opening club
     this.spawningEnabled = true;
     this.comboCooldown = 0;
     this.conversations?.reset();
@@ -750,7 +750,9 @@ export class CrowdManager {
     p.path = res.path;
     p.waitTime = 0;
     p.state = res.status === 'ARRIVED' ? 'WAITING_BAR' : 'SEEKING_DRINK';
-    p.stateTimer = 18;
+    const tier = this.app.state?.clubTier || 1;
+    const patRange = tier === 1 ? (CONFIG.TEMPO?.barPatienceTier1Sec || [35, 50]) : tier === 2 ? [28, 40] : [22, 32];
+    p.stateTimer = patRange[0] + Math.random() * (patRange[1] - patRange[0]);
   }
 
   _sendToSeat(p) {
@@ -830,9 +832,22 @@ export class CrowdManager {
     const payout = Math.round(baseDrink * tierMult * happyMult * hypeMult * tapBonus * venueMult);
 
     this.app.addCash(payout, true);
-    this.say(p, 'REFRESHING! 🍹', '#39ff14', 2.2);
+    p.spent = (p.spent || 0) + payout;
+    this.say(p, 'REFRESHING! 🍹', '#64E8AA', 2.2);
     this.app.state.stats.drinksServed += 1;
     p.happiness = Math.min(100, p.happiness + 18);
+    p.thirst = Math.max(0, (p.thirst || 50) - 55);
+
+    // Night 1 Goal: Serve 4 drinks -> one-time +$75 bonus
+    const n1Goal = CONFIG.TEMPO?.night1DrinkGoal || 4;
+    const n1Bonus = CONFIG.TEMPO?.night1DrinkBonus || 75;
+    if (!this.app.state.night1GoalClaimed && this.app.state.stats.drinksServed >= n1Goal) {
+      this.app.state.night1GoalClaimed = true;
+      this.app.addCash(n1Bonus, true);
+      this.app.progression.addXp(25);
+      this.app.showToast(`🎯 Target Malam 1 Tercapai! ${n1Goal} minuman tersaji (+$${n1Bonus} bonus)!`, 'toast-gold', 3600);
+      this.app.storage?.save?.(true);
+    }
     if (this.app.nightMode && this.app.nightMode.isActive()) {
       this.app.nightMode.recordService(p, payout, 'drink');
     }
@@ -842,8 +857,9 @@ export class CrowdManager {
     this.app.progression.addXp(p.tier === 'rich' ? 16 : 10);
     this.app.missions.checkAll();
 
-    // 10% chance patron drank too much and gets SICK (vomits puddle on floor!)
-    if (p.tier !== 'celebrity' && Math.random() < 0.10) {
+    // 10% chance patron drank too much and gets SICK (disabled during Night 1 3-min grace period)
+    const inNight1Grace = (this.app.state?.dayNumber || 1) === 1 && (this.app.state?.dayTime || 0) < (CONFIG.TEMPO?.incidentGraceSecNight1 || 180);
+    if (!inNight1Grace && p.tier !== 'celebrity' && Math.random() < 0.10) {
       p.state = 'SICK';
       p.stateTimer = 2.6;
       p.path = [];
@@ -974,7 +990,9 @@ export class CrowdManager {
     this.spawnTimer -= dt * spawnRate;
     if (this.spawningEnabled && this.spawnTimer <= 0) {
       this._trySpawn();
-      this.spawnTimer = 5.5 + Math.random() * 2.5;
+      const tier = this.app.state?.clubTier || 1;
+      const range = CONFIG.TEMPO?.tierSpawnIntervalSec?.[tier] || [18, 30];
+      this.spawnTimer = range[0] + Math.random() * (range[1] - range[0]);
     }
 
     const thirstMult = this.app.events.getThirstRateMultiplier();

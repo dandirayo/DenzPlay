@@ -6,14 +6,14 @@
 
 ---
 
-## Ringkasan Progres Milestone
+## Ringkasan Progres
 
-| Milestone | Fokus | Status | Hasil Verifikasi |
-|---|---|---|---|
-| **A — Foundation** | Audit repo, skill lokal, branch backup, baseline test | **SELESAI** | `baseline.mjs` 6/6 PASS, `astra_v2.mjs` 5/5 PASS |
-| **B — Character** | Modul `js/characters/*`, penampilan deterministik, 31 state animasi | **SELESAI** | 16 hair, 20 outfit, 12 acc, 8 expr, 4 siluet, 8 arah |
-| **C — Social Life** | Utility AI penuh, 14 kategori NPC, graf relasi, grup ngobrol, 12+ dansa | **SELESAI** | `SocialGraph`, `ConversationGroupManager`, reservasi dansa & reaksi DJ |
-| **D — Interior** | Batas tier rapi, 15 dekorasi baru, 8 preset pencahayaan, preset layout | **SELESAI** | `lightingSystem.js`, `layoutPresets.js`, katalog & render dekorasi |
-| **E — Gameplay** | Animasi staf aktif, kartu info & interaksi tamu | **SELESAI** | `#guest-info-card` + 6 aksi ber-cooldown & efek nyata |
-| **F — Polish** | 5 Preset kamera + Cinematic, 4 preset grafis, aksesibilitas, save v1.5.0 | **SELESAI** | `0.366 ms/frame` (300 frame × 30 karakter berlapis) |
-| **G — Release** | Regresi 23/23 PASS, 14 dokumen v1.5.0, packaging ZIP & HTML, smoke test | **SELESAI** | Channel `Preview` (menunggu uji screenshot Playwright di perangkat dengan Chromium) |
+| Area | Status | Bukti / Catatan |
+|---|---|---|
+| **0. Audit & Skill Lokal** | **SELESAI** | `SKILLS_INSTALLED.md`, `PRE_UPGRADE_AUDIT.md`, `PORTAL_VERSION.md` (`js/games-data.js:21` dicatat tanpa disentuh) |
+| **1. True 6×6 / 8×8 / 14×14 Renderer & Kamera** | **SELESAI** | Lantai, dinding belakang, fondasi, Famous Board, dan framing kamera mengikuti batas aktif (`36 → 64 → 196` petak); preview ekspansi hanya muncul saat modal Expand dibuka |
+| **2. Tempo Santai 600s & Gerbang Buka Klub** | **SELESAI** | Durasi malam 600s (5m = `00:30`, 10m = `04:00`), banner "Buka Klub" sebelum mulai, kontrol `⏸ / 1× / 1.5×`, jeda otomatis saat modal/build/tab tersembunyi, payroll 4× (150s), grace insiden 3 menit Malam 1, target 4 minuman (+$75), migrasi `90/180 → 300/600` idempoten |
+| **3. Karakter Berlapis & 31 Animasi** | **SELESAI** | `js/characters/*`, 16 hair, 20 outfit, 12 acc, 8 expr, 4 siluet, 8 arah, 12+ dansa BPM |
+| **4. Sosial, Utility AI & Staf Aktif** | **SELESAI** | `SocialGraph` 6 tahap, grup obrolan 2–4 tamu (maks 3 balon), `#guest-info-card` 6 aksi |
+| **5. Interior, Dekorasi & Pencahayaan** | **SELESAI** | 15+ dekorasi, 8 lighting presets, 5 kamera preset (termasuk Cinematic), 4 grafis preset |
+| **6. Testing & Packaging** | **SELESAI** | **27/27 PASS**, `dist/Club-Mania-v1.5.0.zip` & `dist/Club-Mania-v1.5.0.html` terbaru |

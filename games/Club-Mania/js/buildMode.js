@@ -519,11 +519,12 @@ export class BuildManager {
   }
 
   expandClub() {
+    if (this._expandingLock) return false;
     const curTier = this.app.state.clubTier || 1;
     const nextTier = curTier + 1;
     const nextDef = CONFIG.CLUB_TIERS[nextTier];
     if (!nextDef) {
-      this.app.showToast('Club sudah mencapai ukuran maksimal (Grand Nightclub)!', 'toast-gold');
+      this.app.showToast('Club sudah mencapai ukuran maksimal (MAX — Grand Nightclub)!', 'toast-gold');
       return false;
     }
     if ((this.app.state.level || 1) < nextDef.reqLevel) {
@@ -537,24 +538,43 @@ export class BuildManager {
       return false;
     }
 
-    this.app.state.cash -= nextDef.cost;
-    this.app.state.clubTier = nextTier;
-    this.recomputeStats();
-    this.app.pathfinder?.rebuildGrid(this.app.state.placedItems);
-    if (this.app.engine) {
-      this.app.engine._floorCache = { key: null, canvas: null, ox: 0, oy: 0 };
-      this.app.engine.expandPulseTimer = 1.4;
-      this.app.engine.fitCameraToViewport(true);
+    this._expandingLock = true;
+    const prevCash = this.app.state.cash;
+    const prevTier = this.app.state.clubTier;
+    try {
+      this.app.state.cash -= nextDef.cost;
+      this.app.state.clubTier = nextTier;
+      this.recomputeStats();
+      this.app.pathfinder?.rebuildGrid(this.app.state.placedItems);
+
+      const savedOk = this.app.storage ? this.app.storage.save(true) : true;
+      if (savedOk === false) {
+        // Rollback transaction if persistence failed
+        this.app.state.cash = prevCash;
+        this.app.state.clubTier = prevTier;
+        this.recomputeStats();
+        this.app.pathfinder?.rebuildGrid(this.app.state.placedItems);
+        this.app.showToast('Ekspansi dibatalkan karena penyimpanan gagal. Coba lagi.', 'toast-error', 3400);
+        return false;
+      }
+
+      if (this.app.engine) {
+        this.app.engine.expandPreviewTier = null;
+        this.app.engine._floorCache = { key: null, canvas: null, ox: 0, oy: 0 };
+        this.app.engine.expandFlashTimer = 1.4;
+        this.app.engine.fitCameraToViewport(true);
+      }
+      const cx = (nextDef.minX + nextDef.maxX) / 2;
+      const cy = (nextDef.minY + nextDef.maxY) / 2;
+      this.app.particles?.spawnConfetti(cx, cy, 46);
+      this.app.particles?.spawnFloatingText(cx, cy, `EXPANDED: ${nextDef.name.toUpperCase()}!`, '#28E9F5', -68);
+      this.app.audio?.sfxLevelUp();
+      this.app.showToast(`Ruangan diperluas ke ${nextDef.name} (${nextDef.size}×${nextDef.size}, maks ${nextDef.maxGuests} tamu)!`, 'toast-green', 3400);
+      this.app.updateHud();
+      return true;
+    } finally {
+      this._expandingLock = false;
     }
-    const cx = (nextDef.minX + nextDef.maxX) / 2;
-    const cy = (nextDef.minY + nextDef.maxY) / 2;
-    this.app.particles?.spawnConfetti(cx, cy, 46);
-    this.app.particles?.spawnFloatingText(cx, cy, `EXPANDED: ${nextDef.name.toUpperCase()}!`, '#00f0ff', -68);
-    this.app.audio?.sfxLevelUp();
-    this.app.showToast(`Ruangan diperluas ke ${nextDef.name} (${nextDef.size}×${nextDef.size}, maks ${nextDef.maxGuests} tamu)!`, 'toast-green', 3400);
-    this.app.updateHud();
-    this.app.storage?.save(true);
-    return true;
   }
 
   isValidPlacement(ghost) {
