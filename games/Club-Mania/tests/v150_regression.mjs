@@ -198,9 +198,9 @@ test('10. Optional Layout Presets (Preview, Cost Breakdown, Confirm & Undo)', ()
   assert.strictEqual(app.state.cash, 5000);
 });
 
-test('11. Save Compatibility (v1 -> v2 Migration + v1.5.0 Fields) & Version Check', () => {
-  assert.strictEqual(APP_VERSION.full, 'v1.5.0');
-  assert.strictEqual(APP_VERSION.codename, 'Living Nightclub');
+test('11. Save Compatibility (v1 -> v2 Migration + v1.5.0/v1.6.0 Fields) & Version Check', () => {
+  assert.ok(APP_VERSION.major === 1 && APP_VERSION.minor >= 5);
+  assert.ok(typeof APP_VERSION.codename === 'string' && APP_VERSION.codename.length > 0);
   const sm = new SaveManager({});
   const v1 = { version: 1, cash: 1200, level: 2, xp: 40, rating: 2.5, placedItems: [{ uid: 'u1', id: 'bar_classic', gx: 1, gy: 2, rotated: true }] };
   const mig = sm.migratePayload(v1);

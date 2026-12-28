@@ -23,6 +23,7 @@ import { MenuBackdropRenderer } from './menuBackdrop.js';
 import { LightingSystem, getDefaultVisualSettings } from './lightingSystem.js';
 import { LayoutPresetManager } from './layoutPresets.js';
 import { characterRenderer } from './characters/characterRenderer.js';
+import { EconomyEngine, PRICING_STRATEGIES, NIGHT_PROMOS, STOCK_CONFIG } from './economySystem.js';
 import { DenzPlayAuth, DenzPlaySaveManager, launchMicroConfetti } from '../../../shared/denzplay-bridge.js';
 
 class NightclubApp {
@@ -51,6 +52,8 @@ class NightclubApp {
     this.venues = new VenueManager(this);
     this.lighting = new LightingSystem(this);
     this.layoutPresets = new LayoutPresetManager(this);
+    this.economy = new EconomyEngine(CONFIG.STARTING_CASH);
+    this.activeBusinessTab = 'summary';
     this.selectedPatronUid = null;
     this.engine = new GameEngine(document.getElementById('game-canvas'), this);
 
@@ -185,6 +188,9 @@ class NightclubApp {
       if (saved.socialGraph && this.crowd?.socialGraph) this.crowd.socialGraph.hydrate(saved.socialGraph);
       if (saved.visualSettings && typeof saved.visualSettings === 'object') {
         this.state.visualSettings = { ...getDefaultVisualSettings(), ...saved.visualSettings };
+      }
+      if (this.economy) {
+        this.economy.hydrate(saved.economy || null, this.state.cash, this.state.dayNumber);
       }
       if (saved.dj && typeof saved.dj === 'object') {
         const mergedDj = { ...getDefaultDjState(), ...saved.dj, skills: { ...getDefaultDjState().skills, ...(saved.dj.skills || {}) } };
@@ -1084,39 +1090,56 @@ class NightclubApp {
   _processHourlyPayroll() {
     const due = this.getTotalHourlyPayroll();
     if (due <= 0) return;
+    if (this.economy) {
+      this.economy.cash = Math.round(this.state.cash);
+      const res = this.economy.payPayroll(due, 'staff_payroll');
+      this.state.cash = this.economy.cash;
+      this.recordExpense(res.paid || 0, 'staffWages');
+      this.updateHud();
+      if ((res.shortfall || 0) > 0) {
+        this.showToast(`Kas terbatas untuk gaji ($${res.paid}/$${due} terbayar). Layani tamu atau kurangi staf!`, 'toast-error', 3200);
+      } else {
+        this.showToast(`Gaji Staf Berkala: -$${(res.paid || 0).toLocaleString()}`, 'toast-gold', 2200);
+      }
+      return;
+    }
     const paid = Math.min(this.state.cash, due);
     this.state.cash = Math.max(0, this.state.cash - paid);
     this.recordExpense(paid, 'staffWages');
     this.updateHud();
-    if (paid < due) {
-      this.showToast(`Low funds for staff payroll ($${paid}/$${due} paid). Serve guests or fire extra staff!`, 'toast-error', 3200);
-    } else {
-      this.showToast(`Hourly Staff Payroll: -$${paid.toLocaleString()}`, 'toast-gold', 2200);
-    }
   }
 
   _openDaySummary() {
     if (this.dayReportOpen) return;
     this.dayReportOpen = true;
+    if (this.economy) {
+      this.economy.cash = Math.round(this.state.cash);
+      this.economy.setSimTime(this.state.dayTime || 0);
+    }
+    const nextTierDef = CONFIG.CLUB_TIERS[(this.state.clubTier || 1) + 1];
+    const report = this.economy ? this.economy.getFinancialReport(nextTierDef ? nextTierDef.cost : 0) : null;
     const led = this.state.dailyLedger || { grossIncome: 0, staffWages: 0, djFees: 0 };
-    const net = Math.round(led.grossIncome - led.staffWages - led.djFees);
+    const net = report ? report.operatingProfit : Math.round(led.grossIncome - led.staffWages - led.djFees);
     const titleEl = document.getElementById('day-summary-title');
     const bodyEl = document.getElementById('day-summary-body');
     const nextBtn = document.getElementById('btn-day-next');
-    if (titleEl) titleEl.textContent = `Night Report — Day ${this.state.dayNumber} Complete!`;
-    if (nextBtn) nextBtn.textContent = `START DAY ${this.state.dayNumber + 1}`;
+    if (titleEl) titleEl.textContent = `Laporan Malam — Hari ${this.state.dayNumber} Selesai!`;
+    if (nextBtn) nextBtn.textContent = `MULAI HARI ${this.state.dayNumber + 1}`;
     if (bodyEl) {
       bodyEl.innerHTML = `
         <div class="recap-grid">
-          <div class="recap-stat"><span>Pendapatan Kotor</span><strong>+$${Math.round(led.grossIncome).toLocaleString()}</strong></div>
-          <div class="recap-stat"><span>Gaji Staff (Per Jam)</span><strong style="color:#ff3355">-$${Math.round(led.staffWages).toLocaleString()}</strong></div>
-          <div class="recap-stat"><span>Sewa Pro DJ</span><strong style="color:#ff3355">-$${Math.round(led.djFees).toLocaleString()}</strong></div>
-          <div class="recap-stat"><span>Laba Bersih Tadi Malam</span><strong style="color:${net >= 0 ? '#39ff14' : '#ff3355'}">${net >= 0 ? '+' : ''}$${net.toLocaleString()}</strong></div>
+          <div class="recap-stat"><span>Penjualan Bersih</span><strong>+$${Math.round(report ? report.netSales : led.grossIncome).toLocaleString()}</strong></div>
+          <div class="recap-stat"><span>COGS Stok Terpakai</span><strong style="color:#FFC666">-$${Math.round(report ? report.cogs : 0).toLocaleString()}</strong></div>
+          <div class="recap-stat"><span>Gaji Staf</span><strong style="color:#ff3355">-$${Math.round(report ? report.payroll : led.staffWages).toLocaleString()}</strong></div>
+          <div class="recap-stat"><span>Fee DJ &amp; Promo</span><strong style="color:#ff3355">-$${Math.round(report ? (report.djFees + report.promoCost) : led.djFees).toLocaleString()}</strong></div>
+          <div class="recap-stat"><span>Bonus (Non-Operasi)</span><strong style="color:#28E9F5">+$${Math.round(report ? report.bonus : 0).toLocaleString()}</strong></div>
+          <div class="recap-stat"><span>Laba Operasional</span><strong style="color:${net >= 0 ? '#64E8AA' : '#ff3355'}">${net >= 0 ? '+' : ''}$${net.toLocaleString()}</strong></div>
         </div>
+        ${report ? `<div class="biz-rec-box">💡 <strong>Rekomendasi:</strong> ${report.recommendation}</div>` : ''}
         <div class="stats-strip">
-          <span>Saldo Sekarang: <strong>$${Math.floor(this.state.cash).toLocaleString()}</strong></span>
-          <span>Rating Klub: <strong>★ ${this.state.rating.toFixed(1)}</strong></span>
-          <span>Total Hype: <strong>${this.build.totalHype}</strong></span>
+          <span>Kas Akhir: <strong>$${Math.floor(this.state.cash).toLocaleString()}</strong></span>
+          <span>Stok Minuman: <strong>${report ? report.drinksUnits : 0} porsi</strong></span>
+          <span>Rating: <strong>★ ${this.state.rating.toFixed(1)}</strong></span>
         </div>
       `;
     }
@@ -1126,12 +1149,22 @@ class NightclubApp {
     this.storage.save(true);
   }
 
-  addCash(amount, trackEarned = true) {
+  addCash(amount, trackEarned = true, category = null) {
     const incomeMult = (trackEarned && amount > 0 && this.wardrobe)
       ? this.wardrobe.getIncomeBonusMultiplier()
       : 1;
     const finalAmt = Math.round(amount * incomeMult);
     this.state.cash += finalAmt;
+    if (this.economy && finalAmt !== 0) {
+      this.economy.cash = Math.round(this.state.cash - finalAmt);
+      this.economy.recordTransaction({
+        category: category || (trackEarned ? 'sales' : (finalAmt > 0 ? 'asset_sell' : 'opex')),
+        amount: finalAmt,
+        source: trackEarned ? 'club_service' : 'club_cashflow',
+        allowNegativeBalance: true,
+      });
+      this.state.cash = this.economy.cash;
+    }
     if (trackEarned && finalAmt > 0) {
       this.state.totalEarned += finalAmt;
       if (!this.state.dailyLedger) this.state.dailyLedger = { grossIncome: 0, staffWages: 0, djFees: 0 };
@@ -1332,6 +1365,8 @@ class NightclubApp {
       if (document.hidden) return true;
       const expandModal = document.getElementById('modal-expand-club');
       if (expandModal && !expandModal.classList.contains('hidden')) return true;
+      const bizModal = document.getElementById('modal-business');
+      if (bizModal && !bizModal.classList.contains('hidden')) return true;
     }
     return false;
   }
@@ -1350,11 +1385,21 @@ class NightclubApp {
 
   openClubDoors() {
     this.state.clubOpen = true;
+    if (this.economy) {
+      const hasKitchen = this.state.placedItems.some((i) => i.isKitchen);
+      this.economy.cash = Math.round(this.state.cash);
+      const ar = this.economy.runOpeningAutoRestock(hasKitchen);
+      this.state.cash = this.economy.cash;
+      if (ar.spent > 0) {
+        this.showToast(`Auto-Restock aktif: -$${ar.spent.toLocaleString()}`, 'toast-cyan', 2200);
+      }
+    }
     if (typeof document !== 'undefined') {
       document.getElementById('open-club-banner')?.classList.add('hidden');
     }
     this.audio.sfxClick();
     this.showToast('Klub dibuka! Tamu pertama akan tiba dalam 5–8 detik.', 'toast-green', 3000);
+    this.updateHud();
     this.storage.save(true);
   }
 
@@ -1467,6 +1512,17 @@ class NightclubApp {
     bindCheck('chk-low-power', 'lowPower');
 
     document.getElementById('btn-close-guest-card')?.addEventListener('click', () => this.closeGuestCard());
+    document.getElementById('btn-business')?.addEventListener('click', () => this.openBusinessModal());
+    document.querySelectorAll('#business-tabs .tab-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.activeBusinessTab = btn.dataset.btab || 'summary';
+        document.querySelectorAll('#business-tabs .tab-btn').forEach((b) => {
+          b.classList.toggle('active', b === btn);
+          b.setAttribute('aria-selected', b === btn ? 'true' : 'false');
+        });
+        this.renderBusinessModal();
+      });
+    });
     document.getElementById('btn-open-club')?.addEventListener('click', () => this.openClubDoors());
     document.getElementById('btn-skip-open-guide')?.addEventListener('click', () => this.openClubDoors());
     document.querySelectorAll('.speed-chip').forEach((btn) => {
@@ -1539,6 +1595,184 @@ class NightclubApp {
     if (typeof document !== 'undefined') {
       document.getElementById('guest-info-card')?.classList.add('hidden');
     }
+  }
+
+  openBusinessModal() {
+    if (this.inMainMenu) return;
+    this.closeAllOverlays();
+    this.renderBusinessModal();
+    document.getElementById('modal-business')?.classList.remove('hidden');
+    this.audio.sfxClick();
+  }
+
+  renderBusinessModal() {
+    const body = document.getElementById('business-modal-body');
+    if (!body || !this.economy) return;
+    this.economy.cash = Math.round(this.state.cash);
+    const curTier = this.state.clubTier || 1;
+    const nextTier = CONFIG.CLUB_TIERS[curTier + 1];
+    const report = this.economy.getFinancialReport(nextTier ? nextTier.cost : 0);
+    const pill = document.getElementById('business-profit-pill');
+    if (pill) {
+      pill.textContent = `Laba: ${report.operatingProfit >= 0 ? '+' : ''}$${report.operatingProfit.toLocaleString()}`;
+    }
+
+    if (this.activeBusinessTab === 'summary') {
+      body.innerHTML = `
+        <div class="recap-grid">
+          <div class="recap-stat"><span>Kas Tersedia</span><strong>$${report.endingCash.toLocaleString()}</strong></div>
+          <div class="recap-stat"><span>Penjualan Bersih</span><strong>+$${report.netSales.toLocaleString()}</strong></div>
+          <div class="recap-stat"><span>COGS Stok Terpakai</span><strong style="color:#FFC666">-$${report.cogs.toLocaleString()}</strong></div>
+          <div class="recap-stat"><span>Upah + DJ + Promo</span><strong style="color:#ff3355">-$${(report.payroll + report.djFees + report.promoCost).toLocaleString()}</strong></div>
+          <div class="recap-stat"><span>Laba Operasional</span><strong style="color:${report.operatingProfit >= 0 ? '#64E8AA' : '#ff3355'}">${report.operatingProfit >= 0 ? '+' : ''}$${report.operatingProfit.toLocaleString()}</strong></div>
+          <div class="recap-stat"><span>Bonus (Terpisah)</span><strong style="color:#28E9F5">+$${report.bonus.toLocaleString()}</strong></div>
+          <div class="recap-stat"><span>Stok Minuman</span><strong>${report.drinksUnits} porsi ($${report.drinksValue})</strong></div>
+          <div class="recap-stat"><span>Jarak Ekspansi</span><strong>${nextTier ? (report.expansionShortfall === 0 ? 'SIAP EXPAND!' : `Kurang $${report.expansionShortfall.toLocaleString()}`) : 'MAX TIER'}</strong></div>
+        </div>
+        <div class="biz-rec-box">💡 <strong>Rekomendasi Berbasis Data:</strong> ${report.recommendation}</div>
+        <div class="stats-strip">
+          <span>Dilayani: <strong>${report.guestsServed}</strong></span>
+          <span>Tamu Pergi: <strong>${report.guestsWalkedOut}</strong></span>
+          <span>Selisih Kas: <strong>$${report.cashDiscrepancy}</strong></span>
+        </div>
+      `;
+      return;
+    }
+
+    if (this.activeBusinessTab === 'manage') {
+      const hasKitchen = this.state.placedItems.some((i) => i.isKitchen);
+      const dayNum = this.state.dayNumber || 1;
+      const pricingUnlocked = dayNum >= 2;
+      const estDrinks = this.economy.estimateNextNightNeed('drinks');
+      const estFood = this.economy.estimateNextNightNeed('food');
+      body.innerHTML = `
+        <div class="biz-section">
+          <h3>Strategi Harga Layanan ${pricingUnlocked ? '' : '(Terbuka Malam ke-2)'}</h3>
+          <div class="biz-btn-row">
+            ${Object.values(PRICING_STRATEGIES).map((p) => `
+              <button type="button" class="btn ${this.economy.pricingStrategy === p.id ? 'btn-cyan' : 'btn-ghost'} btn-sm"
+                data-biz-price="${p.id}" ${pricingUnlocked ? '' : 'disabled'}>${p.label}</button>
+            `).join('')}
+          </div>
+          <p class="meta-caption">${PRICING_STRATEGIES[this.economy.pricingStrategy]?.desc || ''}</p>
+        </div>
+        <div class="biz-section">
+          <h3>Persediaan &amp; Pemasok</h3>
+          <p class="meta-caption">Minuman: <b>${report.drinksUnits} porsi</b> (Est. malam depan: ${estDrinks} porsi) &bull; Harga 10 porsi: $${STOCK_CONFIG.drinks.unitCost * 10}</p>
+          <div class="biz-btn-row">
+            <button type="button" class="btn btn-green btn-sm" id="btn-biz-buy-drinks">+10 Minuman ($${STOCK_CONFIG.drinks.unitCost * 10})</button>
+            ${hasKitchen ? `<button type="button" class="btn btn-gold btn-sm" id="btn-biz-buy-food">+10 Makanan ($${STOCK_CONFIG.food.unitCost * 10}) [Sisa: ${report.foodUnits}, Est: ${estFood}]</button>` : ''}
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-biz-toggle-auto">Auto-Restock: ${this.economy.autoRestock.enabled ? 'ON' : 'OFF'}</button>
+          </div>
+        </div>
+        <div class="biz-section">
+          <h3>Promosi Malam Opsional ${curTier >= 2 ? '' : '(Terbuka Tier 2)'}</h3>
+          <div class="biz-btn-row">
+            ${Object.values(NIGHT_PROMOS).map((pr) => `
+              <button type="button" class="btn ${this.economy.activePromoId === pr.id ? 'btn-magenta' : 'btn-ghost'} btn-sm"
+                data-biz-promo="${pr.id}" ${pr.id !== 'none' && (curTier < pr.minTier || this.economy.promoConfirmedThisNight) ? 'disabled' : ''}>
+                ${pr.name}${pr.cost > 0 ? ` ($${pr.cost})` : ''}
+              </button>
+            `).join('')}
+          </div>
+        </div>
+        <div class="biz-section">
+          <h3>Pemulihan Kas Darurat Owner</h3>
+          <p class="meta-caption">Jika kas &amp; stok habis, owner dapat melayani racikan dasar manual (+$15/layanan, maks 5×/malam).</p>
+          <button type="button" class="btn btn-cyan btn-sm" id="btn-biz-recovery">Layanan Dasar Owner (+$15) [${this.economy.recoveryCountThisNight}/5]</button>
+        </div>
+      `;
+
+      body.querySelectorAll('[data-biz-price]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          this.economy.setPricingStrategy(btn.dataset.bizPrice);
+          this.storage.save(true);
+          this.renderBusinessModal();
+        });
+      });
+      body.querySelector('#btn-biz-buy-drinks')?.addEventListener('click', () => {
+        const res = this.economy.buyStock('drinks', 10);
+        if (res.ok) {
+          this.state.cash = this.economy.cash;
+          this.updateHud();
+          this.storage.save(true);
+          this.showToast('Restock +10 Bahan Minuman berhasil!', 'toast-green', 2000);
+        } else {
+          this.showToast(res.error || 'Kas tidak cukup.', 'toast-error', 2200);
+        }
+        this.renderBusinessModal();
+      });
+      body.querySelector('#btn-biz-buy-food')?.addEventListener('click', () => {
+        const res = this.economy.buyStock('food', 10);
+        if (res.ok) {
+          this.state.cash = this.economy.cash;
+          this.updateHud();
+          this.storage.save(true);
+          this.showToast('Restock +10 Bahan Makanan berhasil!', 'toast-green', 2000);
+        } else {
+          this.showToast(res.error || 'Kas tidak cukup.', 'toast-error', 2200);
+        }
+        this.renderBusinessModal();
+      });
+      body.querySelector('#btn-biz-toggle-auto')?.addEventListener('click', () => {
+        this.economy.autoRestock.enabled = !this.economy.autoRestock.enabled;
+        this.storage.save(true);
+        this.renderBusinessModal();
+      });
+      body.querySelectorAll('[data-biz-promo]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const res = this.economy.activatePromo(btn.dataset.bizPromo, curTier);
+          if (res.ok) {
+            this.state.cash = this.economy.cash;
+            this.updateHud();
+            this.storage.save(true);
+            this.showToast(`Promo aktif: ${res.promo.name}`, 'toast-magenta', 2200);
+          } else {
+            this.showToast(res.error || 'Promo tidak tersedia.', 'toast-error', 2200);
+          }
+          this.renderBusinessModal();
+        });
+      });
+      body.querySelector('#btn-biz-recovery')?.addEventListener('click', () => {
+        const res = this.economy.performOwnerBasicRecovery();
+        if (res.ok) {
+          this.state.cash = this.economy.cash;
+          this.updateHud();
+          this.storage.save(true);
+          this.showToast('Layanan dasar owner: +$15!', 'toast-cyan', 2000);
+        } else {
+          this.showToast(res.error, 'toast-gold', 2200);
+        }
+        this.renderBusinessModal();
+      });
+      return;
+    }
+
+    // History tab (7-night chart + 30-night summaries)
+    const hist = [...this.economy.nightSummaries.slice(-6), report];
+    const maxAbs = Math.max(50, ...hist.map((h) => Math.abs(h.operatingProfit || 0)));
+    body.innerHTML = `
+      <div class="biz-chart" aria-label="Grafik laba operasional 7 malam">
+        ${hist.map((h) => {
+          const pct = Math.max(8, Math.round((Math.abs(h.operatingProfit || 0) / maxAbs) * 84));
+          const neg = (h.operatingProfit || 0) < 0;
+          return `<div class="biz-bar-col">
+            <div class="biz-bar${neg ? ' negative' : ''}" style="height:${pct}%" title="Malam ${h.nightNumber}: $${h.operatingProfit}"></div>
+            <span class="biz-bar-lbl">M${h.nightNumber}</span>
+          </div>`;
+        }).join('')}
+      </div>
+      <div class="stack-list">
+        ${hist.slice().reverse().map((h) => `
+          <div class="list-card">
+            <div class="list-card-info">
+              <div class="list-card-title">Malam ${h.nightNumber} &bull; Laba: ${h.operatingProfit >= 0 ? '+' : ''}$${h.operatingProfit.toLocaleString()}</div>
+              <div class="list-card-sub">Penjualan: $${h.netSales.toLocaleString()} | COGS: $${h.cogs} | Upah/DJ/Promo: $${h.payroll + h.djFees + h.promoCost} | Kas Akhir: $${h.endingCash.toLocaleString()}</div>
+            </div>
+          </div>
+        `).join('')}
+      </div>
+    `;
   }
 }
 

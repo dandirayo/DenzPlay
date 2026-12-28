@@ -2684,3 +2684,74 @@ textarea#save-json-area {
   align-items: center;
   gap: 6px;
 }
+
+/* === Club Mania v1.6.0 — Business Empire Panel & 7-Night Chart === */
+.biz-rec-box {
+  background: rgba(40, 233, 245, 0.09);
+  border: 1px solid rgba(40, 233, 245, 0.35);
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 12.5px;
+  color: #e2e8f0;
+  margin: 10px 0;
+  line-height: 1.45;
+}
+
+.biz-chart {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  height: 110px;
+  padding: 10px 8px 4px;
+  background: rgba(8, 11, 24, 0.72);
+  border: 1px solid rgba(138, 108, 224, 0.25);
+  border-radius: 10px;
+  margin-bottom: 12px;
+}
+
+.biz-bar-col {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  height: 100%;
+  justify-content: flex-end;
+}
+
+.biz-bar {
+  width: 100%;
+  max-width: 34px;
+  min-height: 6px;
+  border-radius: 5px 5px 2px 2px;
+  background: linear-gradient(180deg, #28e9f5, #64e8aa);
+}
+
+.biz-bar.negative {
+  background: linear-gradient(180deg, #ff3355, #b91c1c);
+}
+
+.biz-bar-lbl {
+  font-size: 10px;
+  color: #94a3b8;
+}
+
+.biz-section {
+  background: rgba(16, 19, 41, 0.75);
+  border: 1px solid rgba(138, 108, 224, 0.28);
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+}
+
+.biz-section h3 {
+  margin: 0 0 8px;
+  font-size: 13px;
+  color: #28e9f5;
+}
+
+.biz-btn-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}

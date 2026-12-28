@@ -2,10 +2,10 @@
 
 export const APP_VERSION = {
   major: 1,
-  minor: 5,
+  minor: 6,
   patch: 0,
   channel: 'Preview', // 'Alpha' | 'Beta' | 'Preview' | 'Stable Build' | 'Live Build'
-  codename: 'Living Nightclub',
+  codename: 'Business Empire',
   updatedAt: '2026-12-28',
   get full() {
     return `v${this.major}.${this.minor}.${this.patch}`;
@@ -16,6 +16,17 @@ export const APP_VERSION = {
 };
 
 export const CHANGELOG = [
+  {
+    version: 'v1.6.0',
+    date: '2026-12-28',
+    title: 'Business Empire — Unified Ledger, Weighted-Average Inventory, Pricing, Promos & Business Panel',
+    highlights: [
+      'Unified single-ledger EconomyEngine separating Operating Sales, Refunds, Bonuses, COGS, Payroll, DJ Fees, Promos, Inventory Purchases, Asset Buy/Sell & Expansion.',
+      'Weighted-average Drink & Food Inventory with free starter stock, manual & optional 1x/night auto-restock, stock reservations, and $0-cash Owner Recovery Service.',
+      'Night 2+ Pricing Strategies (Hemat 85% / Standar 100% / Premium 120%) with real NPC acceptance/rejection reasons and Tier 2+ optional Nightly Promos.',
+      'Accessible Business Panel (Ringkasan, Kelola, Riwayat) with 7-night profit chart, data-driven recommendations, and zero-discrepancy cash reconciliation.',
+    ],
+  },
   {
     version: 'v1.5.0',
     date: '2026-12-28',

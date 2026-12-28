@@ -70,7 +70,7 @@ export class SaveManager {
       goalsCompleted: Array.isArray(serialized.claimedMissions) ? serialized.claimedMissions.length : 0,
       goalsTotal,
       updatedAt: Date.now(),
-      gameVersion: '1.5.0',
+      gameVersion: '1.6.0',
     };
   }
 
@@ -271,6 +271,7 @@ export class SaveManager {
       artistRelations: s.artistRelations ? { ...s.artistRelations } : {},
       socialGraph: this.app.crowd?.socialGraph ? this.app.crowd.socialGraph.serialize() : null,
       visualSettings: s.visualSettings ? { ...s.visualSettings } : null,
+      economy: this.app.economy ? this.app.economy.serialize() : null,
       dj: s.dj ? { ...s.dj, skills: { ...s.dj.skills }, hiredDjIds: [...s.dj.hiredDjIds] } : null,
       dance: s.dance ? { ...s.dance, unlockedMoves: [...s.dance.unlockedMoves], choreography: [...s.dance.choreography] } : null,
       dayNumber: s.dayNumber || 1,
@@ -317,7 +318,7 @@ export class SaveManager {
         DenzPlaySaveManager.saveGameEntry('club-mania', {
           state: data,
           summary,
-          version: '1.5.0',
+          version: '1.6.0',
         });
         this._flashSavedBadge();
       }
