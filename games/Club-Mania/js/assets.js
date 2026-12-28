@@ -1308,29 +1308,112 @@ export const SpriteRenderer = {
       }
 
       case 'speaker_stack': {
-        const pulse = beat * 3.2;
-        this.drawAmbientShadow(ctx, center.x, center.y + 2, 18, 9, 0.45);
-        this.drawIsoBox(ctx, gx + 0.12, gy + 0.12, 0.76, 0.76, 46, '#2e2747', '#1a142e', '#100c1e', 'rgba(0,240,255,0.48)');
-        const wx = (rot === 1 || rot === 2) ? center.x - 8 : center.x + 8;
-        // Acoustic grille mesh horizontal ribs
-        ctx.strokeStyle = 'rgba(255,255,255,0.08)';
-        ctx.lineWidth = 1;
-        for (let gyOff = 8; gyOff <= 40; gyOff += 5) {
-          ctx.beginPath(); ctx.moveTo(wx - 7, center.y - gyOff); ctx.lineTo(wx + 7, center.y - gyOff); ctx.stroke();
-        }
-        // Bass reflex port at bottom
+        const pulse = beat * 1.6;
+        // Proportional two-tier club PA tower (compact 0.56x0.48 footprint, 34px total height)
+        const sw = 0.54;
+        const sh = 0.48;
+        const bx = gx + (1 - sw) * 0.5;
+        const by = gy + (1 - sh) * 0.5;
+        const subH = 18;
+        const topH = 15;
+        const totalH = subH + topH + 1;
+
+        this.drawAmbientShadow(ctx, center.x, center.y + 3, 15, 7.5, 0.44);
+
+        // Lower Subwoofer Cabinet
+        this.drawIsoBox(ctx, bx, by, sw, sh, subH, '#2b2444', '#1d1734', '#130e24', 'rgba(40, 233, 245, 0.36)');
+
+        // Upper Mid/Tweeter PA Cabinet (slightly inset for authentic stacked silhouette)
+        const tw = 0.48;
+        const th = 0.42;
+        const tx = gx + (1 - tw) * 0.5;
+        const ty = gy + (1 - th) * 0.5;
+        ctx.save();
+        ctx.translate(0, -(subH + 1));
+        this.drawIsoBox(ctx, tx, ty, tw, th, topH, '#352c52', '#221b3d', '#16112b', 'rgba(40, 233, 245, 0.42)');
+        ctx.restore();
+
+        // Exact 2:1 isometric face projection for grilles, cones, horn & bass port
+        const facingLeft = (rot === 1 || rot === 2);
+        const orig = gridToWorld(bx, by);
+        const rX = orig.x + sw * HW;
+        const rY = orig.y + sw * HH;
+        const bX = orig.x + (sw - sh) * HW;
+        const bY = orig.y + (sw + sh) * HH;
+        const lX = orig.x - sh * HW;
+        const lY = orig.y + sh * HH;
+
+        const faceMidX = facingLeft ? (lX + bX) * 0.5 : (bX + rX) * 0.5;
+        const faceMidY = facingLeft ? (lY + bY) * 0.5 : (bY + rY) * 0.5;
+        const faceW = (facingLeft ? sw : sh) * HW;
+        const slope = facingLeft ? 0.5 : -0.5;
+
+        ctx.save();
+        ctx.translate(faceMidX, faceMidY);
+        ctx.transform(1, slope, 0, 1, 0, 0);
+
+        const padW = faceW * 0.78;
+        // Lower Sub Recessed Grille
+        ctx.fillStyle = '#090714';
+        ctx.fillRect(-padW * 0.5, -(subH - 2), padW, subH - 4);
+
+        // Bass reflex port slot at bottom of subwoofer
+        ctx.fillStyle = '#030208';
+        ctx.fillRect(-padW * 0.36, -3.2, padW * 0.72, 1.8);
+
+        // Lower 18" Subwoofer Cone (beat-reactive)
+        const subR = Math.min(padW * 0.36, 5.4) + pulse * 0.28;
+        const subY = -subH * 0.56;
+        ctx.fillStyle = '#151226';
+        ctx.beginPath();
+        ctx.arc(0, subY, subR, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = genreColor;
+        ctx.lineWidth = 1.25;
+        ctx.beginPath();
+        ctx.arc(0, subY, subR * 0.82, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = '#2d3748';
+        ctx.beginPath();
+        ctx.arc(0, subY, subR * 0.34, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Upper PA Cabinet Recessed Grille (inset slightly to match upper box)
+        const uPadW = padW * 0.86;
+        const uBaseY = -(subH + 2.5);
+        ctx.fillStyle = '#0a0817';
+        ctx.fillRect(-uPadW * 0.5, uBaseY - (topH - 3), uPadW, topH - 3.5);
+
+        // Mid-woofer cone in upper cab
+        const midR = Math.min(uPadW * 0.28, 3.6) + pulse * 0.18;
+        const midY = uBaseY - 4.8;
+        ctx.fillStyle = '#17142b';
+        ctx.beginPath();
+        ctx.arc(0, midY, midR, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = genreColor;
+        ctx.lineWidth = 1.05;
+        ctx.beginPath();
+        ctx.arc(0, midY, midR * 0.76, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Compact Horn Tweeter at top of upper cab
+        const hornW = uPadW * 0.56;
+        const hornY = uBaseY - (topH - 4.8);
+        ctx.fillStyle = '#1e293b';
+        ctx.fillRect(-hornW * 0.5, hornY, hornW, 2.6);
         ctx.fillStyle = '#05040a';
-        ctx.fillRect(wx - 5, center.y - 5, 10, 2.5);
-        // Isometric angled woofers + inner dust caps + beat LED rings
-        for (const [wy, rad] of [[center.y - 15, 7 + pulse * 0.45], [center.y - 32, 5.8 + pulse * 0.35]]) {
-          ctx.fillStyle = '#090612';
-          ctx.beginPath(); ctx.ellipse(wx, wy, rad * 0.85, rad, 0, 0, Math.PI * 2); ctx.fill();
-          ctx.fillStyle = '#1e293b';
-          ctx.beginPath(); ctx.ellipse(wx, wy, rad * 0.35, rad * 0.42, 0, 0, Math.PI * 2); ctx.fill();
-          ctx.strokeStyle = genreColor; ctx.lineWidth = 1.8;
-          ctx.beginPath(); ctx.ellipse(wx, wy, rad * 0.68, rad * 0.8, 0, 0, Math.PI * 2); ctx.stroke();
-        }
-        this.drawGlow(ctx, wx, center.y - 23, 22 + pulse * 2, genreColor, 0.2 + beat * 0.22);
+        ctx.fillRect(-hornW * 0.28, hornY + 0.6, hornW * 0.56, 1.4);
+
+        // Sleek vertical neon accent strips on outer edges
+        ctx.fillStyle = genreColor;
+        ctx.globalAlpha = 0.7 + beat * 0.25;
+        ctx.fillRect(-padW * 0.52, -(subH - 3), 1.1, subH - 6);
+        ctx.fillRect(padW * 0.52 - 1.1, -(subH - 3), 1.1, subH - 6);
+        ctx.restore();
+
+        // Controlled bass glow centered on the speaker face
+        this.drawGlow(ctx, faceMidX, faceMidY - totalH * 0.45, 16 + pulse * 1.5, genreColor, 0.16 + beat * 0.16);
         break;
       }
 
