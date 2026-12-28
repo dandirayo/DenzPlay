@@ -134,6 +134,12 @@ test('07. Legacy Save Migration (v1.3/v1.4/v1.5) -> partialHistory=true, Zero Fa
   assert.strictEqual(eco.cash, 1340);
   assert.strictEqual(eco.partialHistory, true);
   assert.strictEqual(eco.transactions.length, 0);
+
+  // DenzPlaySaveManager logged-in save entry overwrites `version` with app semver string ("1.3.0" / "1.6.0")
+  const denzPlayEntry = { version: '1.6.0', cash: 2250, level: 4, xp: 50, rating: 3.1, placedItems: [] };
+  const migDp = sm.migratePayload(denzPlayEntry);
+  assert.strictEqual(migDp.futureVersion, false);
+  assert.strictEqual(sm.validatePayload(migDp.data).ok, true);
 });
 
 test('08. 20-Seed × 10-Night Deterministic Economy Simulation (4 Strategies via Production EconomyEngine)', () => {

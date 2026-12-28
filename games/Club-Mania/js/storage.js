@@ -113,7 +113,14 @@ export class SaveManager {
   }
 
   migratePayload(parsed) {
-    const version = parsed.version === undefined ? 1 : parsed.version;
+    let rawVer = parsed.version === undefined ? 1 : parsed.version;
+    // DenzPlaySaveManager.saveGameEntry overwrites entry.version with app semver string (e.g. "1.3.0", "1.6.0")
+    if (typeof rawVer === 'string' && /^\d+\.\d+\.\d+$/.test(rawVer)) {
+      rawVer = typeof parsed.schemaVersion === 'number' && Number.isInteger(parsed.schemaVersion)
+        ? parsed.schemaVersion
+        : SUPPORTED_SAVE_VERSION;
+    }
+    const version = rawVer;
     if (typeof version !== 'number' || !Number.isInteger(version) || version < 1) {
       throw new Error('Invalid save version.');
     }
@@ -122,7 +129,7 @@ export class SaveManager {
     }
 
     // Pure migration v1 -> v2 + relaxed 600s night basis (one-time) without mutating input
-    const migrated = { ...parsed, version: SUPPORTED_SAVE_VERSION };
+    const migrated = { ...parsed, version: SUPPORTED_SAVE_VERSION, schemaVersion: SUPPORTED_SAVE_VERSION };
     if (Array.isArray(parsed.placedItems)) {
       migrated.placedItems = parsed.placedItems.map((entry) => {
         if (!entry || typeof entry !== 'object') return entry;
@@ -232,6 +239,7 @@ export class SaveManager {
     return {
       ...base,
       version: SUPPORTED_SAVE_VERSION,
+      schemaVersion: SUPPORTED_SAVE_VERSION,
       cash: s.cash,
       totalEarned: s.totalEarned,
       level: s.level,

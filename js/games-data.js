@@ -18,7 +18,7 @@ export const gamesData = {
     title: 'Club Mania',
     subtitle: 'Nightclub Tycoon & DJ Simulator',
     status: 'AVAILABLE NOW',
-    version: 'v1.3.0',
+    version: 'v1.6.0',
     engine: 'HTML5 Canvas 2D',
     genres: ['Simulasi', 'Tycoon', 'Isometric', 'Web Game'],
     pitch:

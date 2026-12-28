@@ -85,7 +85,7 @@ class NightclubApp {
 
   _syncVersionBadges() {
     const topEl = document.getElementById('menu-version-top-text');
-    if (topEl) topEl.textContent = `VERSION ${APP_VERSION.full} • LIVE BUILD`;
+    if (topEl) topEl.textContent = `VERSION ${APP_VERSION.full} • ${APP_VERSION.channel.toUpperCase()}`;
     const botEl = document.getElementById('menu-version-bottom');
     if (botEl) botEl.textContent = `Version ${APP_VERSION.full} • ${APP_VERSION.channel}`;
     const setEl = document.getElementById('settings-version-info');
@@ -652,7 +652,7 @@ class NightclubApp {
     const triggerAuthFromDemo = (mode) => {
       const data = this.storage.serialize();
       const summary = this.storage.buildDenzPlaySummary(data);
-      DenzPlaySaveManager.saveDemoTemp('club-mania', { state: data, summary, version: '1.3.0' });
+      DenzPlaySaveManager.saveDemoTemp('club-mania', { state: data, summary, version: '1.6.0' });
       try {
         if (window.self !== window.top && window.parent) {
           window.parent.postMessage({ type: 'DENZPLAY_DEMO_GATE_AUTH', mode, gameId: 'club-mania', summary }, '*');
