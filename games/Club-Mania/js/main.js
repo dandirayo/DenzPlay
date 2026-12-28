@@ -284,12 +284,12 @@ class NightclubApp {
       this.audio.setMuted(Boolean(saved.muted));
     } else {
       // Tier 1 Starter: Mini Lounge (6x6: gx 0..5, gy 2..7)
-      // DJ Booth & 2 Speakers flush on back-right wall (gy=2, rot=0 facing dance floor);
-      // Classic Bar neatly flush on back-left wall (gx=0, gy=3..4, rot=1 facing lounge center)
+      // DJ Booth & 2 Speakers on back-right wall (gy=2, rot=0 facing dance floor);
+      // Classic Bar right beside entrance door (gx=1..2, gy=7, rot=2) facing straight toward the DJ booth!
       this.state.clubTier = 1;
       const starter = [
         ['dj_booth_basic', 2, 2, 0],
-        ['bar_classic', 0, 3, 1],
+        ['bar_classic', 1, 7, 2],
         ['dance_tile', 2, 4, 0],
         ['dance_tile', 3, 4, 0],
         ['dance_tile', 2, 5, 0],

@@ -12,7 +12,7 @@ export const LAYOUT_PRESETS = {
       { id: 'dj_booth_basic', gx: 2, gy: 2, rotation: 0 },
       { id: 'speaker_stack', gx: 1, gy: 2, rotation: 0 },
       { id: 'speaker_stack', gx: 4, gy: 2, rotation: 0 },
-      { id: 'bar_classic', gx: 0, gy: 3, rotation: 1 },
+      { id: 'bar_classic', gx: 1, gy: 7, rotation: 2 },
       { id: 'dance_tile', gx: 2, gy: 4, rotation: 0 },
       { id: 'dance_tile', gx: 3, gy: 4, rotation: 0 },
       { id: 'dance_tile', gx: 2, gy: 5, rotation: 0 },
