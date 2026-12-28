@@ -1334,7 +1334,9 @@ export const SpriteRenderer = {
         ctx.restore();
 
         // Exact 2:1 isometric face projection for grilles, cones, horn & bass port
-        const facingLeft = (rot === 1 || rot === 2);
+        // rot 0/3 faces +gy (left-front face, slope +0.5) — aligned with DJ booth front panel facing the dance floor!
+        // rot 1/2 faces +gx (right-front face, slope -0.5)
+        const facingLeft = (rot === 0 || rot === 3);
         const orig = gridToWorld(bx, by);
         const rX = orig.x + sw * HW;
         const rY = orig.y + sw * HH;
