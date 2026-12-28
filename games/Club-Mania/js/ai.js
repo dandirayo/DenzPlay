@@ -2,7 +2,20 @@ import { CONFIG } from './config.js';
 import { FOOD_MENU, getStaffDef } from './catalog.js';
 import { getOutfitDef, WARDROBE_HAIRSTYLES } from './wardrobe.js';
 import { getDiningLayout } from './transforms.js';
-import { PERSONALITIES, REGULAR_GUESTS, advanceArtistRelation, recordRegularMemory } from './socialSystem.js';
+import {
+  PERSONALITIES,
+  REGULAR_GUESTS,
+  SocialGraph,
+  ConversationGroupManager,
+  advanceArtistRelation,
+  recordRegularMemory,
+} from './socialSystem.js';
+import {
+  NPC_CATEGORIES,
+  generateCharacterAppearance,
+  ensureDistinctAppearance,
+} from './characters/characterAppearance.js';
+import { pickDanceForPersonality } from './danceSystem.js';
 
 function pick(arr) {
   return arr[Math.floor(Math.random() * arr.length)];
@@ -36,6 +49,9 @@ export class CrowdManager {
     this.nextId = 1;
     this.spawningEnabled = true;
     this.comboCooldown = 0;
+    this.socialGraph = new SocialGraph();
+    this.conversations = new ConversationGroupManager(this.socialGraph);
+    this._socialTickTimer = 2.5;
   }
 
   reset() {
@@ -46,6 +62,8 @@ export class CrowdManager {
     this.spawnTimer = 1.6;
     this.spawningEnabled = true;
     this.comboCooldown = 0;
+    this.conversations?.reset();
+    this._socialTickTimer = 2.5;
   }
 
   spawnMess(gx, gy) {
@@ -266,6 +284,8 @@ export class CrowdManager {
           uid: `staff_${staffType}_${i}`,
           isStaff: true,
           staffType,
+          role: staffType,
+          roleLabel: def.name || staffType,
           uniformColor: def.color,
           skin: pick(CONFIG.COLORS.skinTones),
           hair: pick(CONFIG.COLORS.hairColors),
@@ -351,14 +371,46 @@ export class CrowdManager {
       if (regIds.length) regularDef = REGULAR_GUESTS[pick(regIds)];
     }
     const personality = regularDef ? regularDef.personality : pick(PERSONALITIES).id;
+    const categoryDef = isTroublemaker
+      ? NPC_CATEGORIES.find((c) => c.id === 'troublemaker')
+      : tier === 'celebrity'
+        ? NPC_CATEGORIES.find((c) => c.id === 'celebrity')
+        : pick(NPC_CATEGORIES.filter((c) => c.id !== 'troublemaker' && c.id !== 'celebrity'));
+
+    const appearanceSeed = regularDef ? `reg_${regularDef.id}` : `guest_${id}_${Date.now() % 10000}`;
+    const rawApp = generateCharacterAppearance(appearanceSeed, {
+      categoryId: categoryDef?.id || 'regular_guest',
+      name: regularDef ? regularDef.name : (celebProfile ? celebProfile.celebName : undefined),
+      skinTone: regularDef ? regularDef.avatar.skin : undefined,
+      hairColor: regularDef ? regularDef.avatar.hair : undefined,
+      hairStyle: regularDef ? regularDef.avatar.hairStyle : undefined,
+      outfitTop: regularDef ? regularDef.avatar.outfit : undefined,
+      outfitAccent: outfitAccent || undefined,
+    });
+    const appearance = regularDef
+      ? rawApp
+      : ensureDistinctAppearance(rawApp, this.patrons.map((o) => o.appearance).filter(Boolean));
+
+    const budgetMin = categoryDef ? categoryDef.budgetMin : 80;
+    const budgetMax = categoryDef ? categoryDef.budgetMax : 180;
+    const guestProfile = this.socialGraph.recordGuestVisit(regularDef ? regularDef.id : appearance.name, {
+      isNewVisit: true,
+      favDj: this.app.dj?.getActiveDj?.()?.name || null,
+    });
 
     const p = {
       uid: `patron_${id}`,
+      name: appearance.name,
+      categoryId: appearance.categoryId,
+      categoryLabel: categoryDef ? categoryDef.label : 'Regular Guest',
+      appearance,
       type: tier === 'celebrity' ? 'vip' : (isTroublemaker ? 'troublemaker' : 'normal'),
       tier: regularDef ? regularDef.tier : tier,
       personality,
       regularId: regularDef ? regularDef.id : null,
       regularName: regularDef ? regularDef.name : null,
+      isReturningGuest: Boolean(regularDef || (guestProfile && guestProfile.visits > 1)),
+      visitCount: guestProfile ? guestProfile.visits : 1,
       isStaff: false,
       gx: CONFIG.ENTRANCE_TILE.gx,
       gy: CONFIG.ENTRANCE_TILE.gy,
@@ -368,6 +420,19 @@ export class CrowdManager {
       stateTimer: 0,
       tipTimer: 3.5 + Math.random() * 3,
       happiness: 80,
+      hunger: 20 + Math.random() * 30,
+      thirst: 25 + Math.random() * 30,
+      energy: 75 + Math.random() * 25,
+      socialNeed: 45 + Math.random() * 35,
+      entertainment: 60 + Math.random() * 30,
+      patience: 85 + Math.random() * 15,
+      comfort: 75,
+      budget: Math.round(budgetMin + Math.random() * (budgetMax - budgetMin)),
+      spent: 0,
+      mood: 'happy',
+      socialCooldown: 4 + Math.random() * 6,
+      ownerInteractCooldown: 0,
+      danceMove: pickDanceForPersonality(personality),
       favGenre: regularDef ? regularDef.favGenre : pick(genres),
       vipReady: tier === 'celebrity',
       vipServed: false,
@@ -378,11 +443,12 @@ export class CrowdManager {
       orderItem: null,
       disputeTargetUid: null,
       assignedBouncerUid: null,
-      skin: regularDef ? regularDef.avatar.skin : pick(CONFIG.COLORS.skinTones),
-      hair: regularDef ? regularDef.avatar.hair : pick(CONFIG.COLORS.hairColors),
-      hairStyle: regularDef ? regularDef.avatar.hairStyle : pick(HAIR_STYLE_IDS),
-      outfit: regularDef ? regularDef.avatar.outfit : outfit,
-      outfitAccent,
+      skin: appearance.skinTone,
+      hair: appearance.hairColor,
+      hairStyle: appearance.hairStyle,
+      outfit: appearance.outfitTop,
+      outfitAccent: appearance.outfitAccent,
+      accessory: appearance.accessory,
       seed: Math.random() * 100,
       depthOffset: 0.25,
       ...(celebProfile || {}),
@@ -619,9 +685,18 @@ export class CrowdManager {
 
     const tiles = this.app.state.placedItems.filter((i) => i.id === 'dance_tile' || i.id === 'dance_tile_pro');
     let dest = null;
+    let reservedSpot = null;
     if (tiles.length) {
-      const t = pick(tiles);
-      if (this.app.pathfinder.isWalkable(t.gx, t.gy)) dest = { x: t.gx, y: t.gy };
+      const walkableTiles = tiles.filter((t) => this.app.pathfinder.isWalkable(t.gx, t.gy));
+      if (walkableTiles.length) {
+        if (this.app.dance && typeof this.app.dance.reserveDanceSpot === 'function') {
+          reservedSpot = this.app.dance.reserveDanceSpot(p.uid, walkableTiles);
+          dest = { x: reservedSpot.tileGx, y: reservedSpot.tileGy };
+        } else {
+          const t = pick(walkableTiles);
+          dest = { x: t.gx, y: t.gy };
+        }
+      }
     }
     if (!dest) {
       for (let tries = 0; tries < 20; tries++) {
@@ -635,7 +710,8 @@ export class CrowdManager {
     }
     if (dest) {
       p.path = this.app.pathfinder.findPath(p.gx, p.gy, dest.x, dest.y);
-      p.danceCenter = { x: dest.x + 0.5, y: dest.y + 0.5 };
+      p.danceCenter = reservedSpot ? { x: reservedSpot.gx, y: reservedSpot.gy } : { x: dest.x + 0.5, y: dest.y + 0.5 };
+      p.danceMove = p.danceMove || pickDanceForPersonality(p.personality);
       p.state = 'ENTERING';
       p.nextState = p.tier === 'celebrity' ? 'VIP_LOUNGING' : 'DANCING';
       p.stateTimer = p.tier === 'poor' ? (12 + Math.random() * 10) : (8 + Math.random() * 8);
@@ -905,9 +981,29 @@ export class CrowdManager {
     const hypeDrop = this.app.gameplay.isHypeDropActive();
     const tipPerk = this.app.wardrobe ? this.app.wardrobe.getTipBonusMultiplier() : 1;
 
+    // v1.5.0: Staggered social group formation & updates
+    this._socialTickTimer -= dt;
+    if (this._socialTickTimer <= 0) {
+      this._socialTickTimer = 3.2;
+      this.conversations.tryFormGroup(this.patrons);
+    }
+    this.conversations.update(dt, this.patrons, (ent, txt, col, dur) => this.say(ent, txt, col, dur));
+
     for (let i = this.patrons.length - 1; i >= 0; i--) {
       const p = this.patrons[i];
       if (p.speechTimer > 0) p.speechTimer = Math.max(0, p.speechTimer - dt);
+      if (p.socialCooldown > 0) p.socialCooldown = Math.max(0, p.socialCooldown - dt);
+      if (p.ownerInteractCooldown > 0) p.ownerInteractCooldown = Math.max(0, p.ownerInteractCooldown - dt);
+      if (p.animOverrideTimer > 0) {
+        p.animOverrideTimer = Math.max(0, p.animOverrideTimer - dt);
+        if (p.animOverrideTimer <= 0) p.animOverride = null;
+      }
+      // Gradual physiological & social need drift
+      p.thirst = Math.min(100, (p.thirst ?? 30) + dt * 1.1 * thirstMult);
+      p.hunger = Math.min(100, (p.hunger ?? 25) + dt * 0.55);
+      p.energy = Math.max(5, (p.energy ?? 80) - dt * (p.state === 'DANCING' ? 0.9 : p.state === 'RESTING' ? -2.2 : 0.25));
+      p.socialNeed = Math.max(0, (p.socialNeed ?? 60) - dt * (p.state === 'TALKING' ? -3.0 : 0.45));
+      p.mood = p.happiness >= 75 ? 'excited' : p.happiness >= 45 ? 'happy' : p.energy < 25 ? 'tired' : 'annoyed';
 
       if (p.state === 'ENTERING') {
         if (this._moveAlongPath(p, 2.3, dt)) {
@@ -1517,5 +1613,110 @@ export class CrowdManager {
 
   getPatronAtTile(gx, gy) {
     return this.getPatronAtScreen(null, null, gx, gy);
+  }
+
+  getAnyPatronAtScreen(sx, sy, gx, gy) {
+    const useScreen = typeof sx === 'number' && typeof sy === 'number' && this.app.engine;
+    const zoom = useScreen ? this.app.engine.camera.zoom : 1;
+    const bodyRadius = Math.max(26, 22 * zoom);
+    return this.patrons.find((p) => {
+      if (useScreen) {
+        const sp = this.app.engine.gridToScreen(p.gx, p.gy);
+        if (Math.hypot(sx - sp.x, sy - (sp.y - 22 * zoom)) <= bodyRadius) return true;
+      }
+      return Math.hypot(p.gx - gx, p.gy - gy) < 0.85;
+    }) || null;
+  }
+
+  interactWithPatron(p, action) {
+    if (!p) return { ok: false, reason: 'Guest not found.' };
+    if ((p.ownerInteractCooldown || 0) > 0) {
+      return { ok: false, reason: `Wait ${Math.ceil(p.ownerInteractCooldown)}s before interacting again.` };
+    }
+
+    const guestKey = p.regularId || p.name;
+    let msg = '';
+    switch (action) {
+      case 'greet':
+        p.animOverride = 'WAVING';
+        p.animOverrideTimer = 2.4;
+        p.happiness = Math.min(100, (p.happiness || 70) + 8);
+        p.socialNeed = Math.min(100, (p.socialNeed || 60) + 14);
+        this.say(p, 'Hey! Great club tonight!', '#64e8aa', 2.6);
+        this.app.progression.addXp(8);
+        this.socialGraph.recordInteraction('OWNER', guestKey, 8);
+        this.socialGraph.recordGuestVisit(guestKey, { ownerChat: true });
+        msg = `Greeted ${p.name}! (+8 Happiness, +8 XP)`;
+        break;
+      case 'chat':
+        p.animOverride = 'TALKING';
+        p.animOverrideTimer = 3.0;
+        p.happiness = Math.min(100, (p.happiness || 70) + 12);
+        p.socialNeed = Math.min(100, (p.socialNeed || 60) + 22);
+        this.say(p, 'Love the vibe & music here!', '#28e9f5', 2.8);
+        this.app.progression.addXp(12);
+        this.socialGraph.recordInteraction('OWNER', guestKey, 12);
+        this.socialGraph.recordGuestVisit(guestKey, { ownerChat: true });
+        msg = `Chatted with ${p.name}! (+12 Happiness, +12 XP)`;
+        break;
+      case 'offer_drink':
+        if (this.app.state.cash < 25) return { ok: false, reason: 'Need $25 to offer a signature drink.' };
+        this.app.state.cash -= 25;
+        p.animOverride = 'DRINKING';
+        p.animOverrideTimer = 3.5;
+        p.heldItem = 'cocktail';
+        p.thirst = Math.max(0, (p.thirst || 40) - 45);
+        p.happiness = Math.min(100, (p.happiness || 70) + 20);
+        this.say(p, 'On the house?! Thank you!', '#ffc666', 2.8);
+        this.app.progression.addXp(18);
+        this.socialGraph.recordInteraction('OWNER', guestKey, 18);
+        msg = `Offered a drink to ${p.name}! (+20 Happiness, +18 XP)`;
+        break;
+      case 'invite_dance':
+        p.state = 'DANCING';
+        p.danceMove = pickDanceForPersonality(p.personality);
+        p.animOverride = 'DANCING';
+        p.animOverrideTimer = 3.5;
+        p.happiness = Math.min(100, (p.happiness || 70) + 14);
+        this.say(p, "Let's hit the floor!", '#f34cb5', 2.6);
+        this.app.dj?.addGauge(8, 'invite_dance');
+        this.app.progression.addXp(10);
+        this.socialGraph.recordInteraction('OWNER', guestKey, 10);
+        msg = `${p.name} joined the dance floor! (+14 Happiness)`;
+        break;
+      case 'send_vip': {
+        const vipBooth = this.app.state.placedItems.find((i) => i.id === 'vip_booth');
+        if (!vipBooth) return { ok: false, reason: 'Build a VIP Booth first!' };
+        const adj = this.app.pathfinder.getAdjacentWalkableTile(vipBooth, p.gx, p.gy);
+        if (adj) {
+          p.path = this.app.pathfinder.findPath(p.gx, p.gy, adj.x, adj.y);
+          p.state = 'ENTERING';
+          p.nextState = 'VIP_LOUNGING';
+          p.seatPos = { x: vipBooth.gx + vipBooth.w * 0.5, y: vipBooth.gy + vipBooth.h * 0.5 };
+        }
+        p.happiness = Math.min(100, (p.happiness || 70) + 18);
+        this.say(p, 'VIP treatment! Amazing!', '#ffc666', 2.8);
+        this.socialGraph.recordInteraction('OWNER', guestKey, 15);
+        msg = `Escorted ${p.name} to VIP Lounge!`;
+        break;
+      }
+      case 'take_photo':
+        p.animOverride = 'TAKING_PHOTO';
+        p.animOverrideTimer = 3.0;
+        p.happiness = Math.min(100, (p.happiness || 70) + 10);
+        this.say(p, 'Say cheese! 📸', '#28e9f5', 2.5);
+        this.app.particles?.spawnBurst(p.gx, p.gy, '#ffffff', 12, -26);
+        this.app.progression.addXp(14);
+        this.socialGraph.recordInteraction('OWNER', guestKey, 10);
+        msg = `Snapped a club photo with ${p.name}! (+14 XP)`;
+        break;
+      default:
+        return { ok: false, reason: 'Unknown action.' };
+    }
+
+    p.ownerInteractCooldown = 8;
+    this.app.audio?.sfxClick?.();
+    this.app.updateHud?.();
+    return { ok: true, message: msg };
   }
 }

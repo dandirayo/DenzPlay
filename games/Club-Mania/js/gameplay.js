@@ -37,6 +37,7 @@ export class GameplayManager {
 
   handleTap(tx, ty, gx, gy, sx = null, sy = null) {
     if (this.app.engine.isPaused || this.app.inMainMenu) return;
+    if (this.app.engine?.exitCinematicIfActive) this.app.engine.exitCinematicIfActive();
 
     const inGrid = tx >= 0 && tx < CONFIG.GRID_SIZE && ty >= 0 && ty < CONFIG.GRID_SIZE;
 
@@ -79,6 +80,16 @@ export class GameplayManager {
     if (this.app.crowd.isOwnerTapped(sx, sy, gx, gy)) {
       this.openDanceModal();
       return;
+    }
+
+    // 2d. Tap any guest -> open compact Guest Info & Interaction Card (v1.5.0)
+    const anyPatron = this.app.crowd.getAnyPatronAtScreen ? this.app.crowd.getAnyPatronAtScreen(sx, sy, gx, gy) : null;
+    if (anyPatron && typeof this.app.openGuestCard === 'function') {
+      this.app.openGuestCard(anyPatron);
+      return;
+    }
+    if (typeof this.app.closeGuestCard === 'function') {
+      this.app.closeGuestCard();
     }
 
     if (!inGrid) return;
@@ -476,6 +487,10 @@ export class GameplayManager {
     this.hypeDropCooldown = 45;
     this.app.state.stats.hypeDropsUsed += 1;
     this.app.crowd.sendOwnerToDjBooth();
+    const djBooth = this.app.build?.getDjBooth?.() || null;
+    if (this.app.dance?.triggerDjDropReaction) {
+      this.app.dance.triggerDjDropReaction(djBooth ? { gx: djBooth.gx + 1, gy: djBooth.gy + 0.5 } : null);
+    }
     this.app.audio.sfxHypeDrop();
     this.app.particles.spawnConfetti(6.5, 6.5, 36);
     this.app.particles.spawnFloatingText(6.5, 6.5, 'HYPE DROP!', '#ff2eb8', -72);

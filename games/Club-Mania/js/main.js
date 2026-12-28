@@ -20,6 +20,9 @@ import { DanceManager, getDefaultDanceState } from './danceSystem.js';
 import { VenueManager, getDefaultVenueState } from './venueSystem.js';
 import { APP_VERSION, CHANGELOG } from './version.js';
 import { MenuBackdropRenderer } from './menuBackdrop.js';
+import { LightingSystem, getDefaultVisualSettings } from './lightingSystem.js';
+import { LayoutPresetManager } from './layoutPresets.js';
+import { characterRenderer } from './characters/characterRenderer.js';
 import { DenzPlayAuth, DenzPlaySaveManager, launchMicroConfetti } from '../../../shared/denzplay-bridge.js';
 
 class NightclubApp {
@@ -46,6 +49,9 @@ class NightclubApp {
     this.dj = new DJManager(this);
     this.dance = new DanceManager(this);
     this.venues = new VenueManager(this);
+    this.lighting = new LightingSystem(this);
+    this.layoutPresets = new LayoutPresetManager(this);
+    this.selectedPatronUid = null;
     this.engine = new GameEngine(document.getElementById('game-canvas'), this);
 
     this.beatNoteCooldown = 0;
@@ -65,6 +71,7 @@ class NightclubApp {
     this._initClubData(true);
     this._syncVersionBadges();
     this._bindUI();
+    this._bindV15Controls();
     this._bindBeatParticles();
     this._refreshMainMenu();
     this.menuBackdrop.start();
@@ -97,6 +104,7 @@ class NightclubApp {
       staffCounts: { bartender: 0, waiter: 0, bouncer: 0, promoter: 0, cleaner: 0 },
       regularMemories: {},
       artistRelations: {},
+      visualSettings: getDefaultVisualSettings(),
       dj: getDefaultDjState(),
       dance: getDefaultDanceState(),
       venues: getDefaultVenueState(),
@@ -170,6 +178,10 @@ class NightclubApp {
       };
       if (saved.regularMemories && typeof saved.regularMemories === 'object') this.state.regularMemories = saved.regularMemories;
       if (saved.artistRelations && typeof saved.artistRelations === 'object') this.state.artistRelations = saved.artistRelations;
+      if (saved.socialGraph && this.crowd?.socialGraph) this.crowd.socialGraph.hydrate(saved.socialGraph);
+      if (saved.visualSettings && typeof saved.visualSettings === 'object') {
+        this.state.visualSettings = { ...getDefaultVisualSettings(), ...saved.visualSettings };
+      }
       if (saved.dj && typeof saved.dj === 'object') {
         const mergedDj = { ...getDefaultDjState(), ...saved.dj, skills: { ...getDefaultDjState().skills, ...(saved.dj.skills || {}) } };
         if (mergedDj.activeDjId && !mergedDj.shiftRemaining) mergedDj.shiftRemaining = 180;
@@ -1314,6 +1326,113 @@ class NightclubApp {
       } else {
         this.updateHud();
       }
+    }
+  }
+
+  _bindV15Controls() {
+    if (typeof document === 'undefined') return;
+    const vis = this.lighting.getSettings();
+
+    const lightSel = document.getElementById('select-lighting-preset');
+    if (lightSel) {
+      lightSel.value = vis.lightingPreset || 'neon_pulse';
+      lightSel.addEventListener('change', (e) => {
+        this.lighting.setPreset(e.target.value);
+        this.storage.save(true);
+        this.showToast(`Lighting preset: ${this.lighting.getActivePreset().name}`, 'toast-cyan', 1800);
+      });
+    }
+
+    const camSel = document.getElementById('select-camera-preset');
+    if (camSel) {
+      camSel.value = this.engine.cameraPreset || 'GAMEPLAY';
+      camSel.addEventListener('change', (e) => {
+        this.engine.setCameraPreset(e.target.value);
+        if (e.target.value === 'CINEMATIC') {
+          this.closeAllOverlays();
+          this.showToast('Cinematic Tour active — tap anywhere to exit.', 'toast-magenta', 2400);
+        }
+      });
+    }
+
+    const gfxSel = document.getElementById('select-graphics-preset');
+    if (gfxSel) {
+      gfxSel.value = vis.graphicsPreset || 'AUTO';
+      gfxSel.addEventListener('change', (e) => {
+        this.lighting.setGraphicsPreset(e.target.value);
+        this.storage.save(true);
+      });
+    }
+
+    const bindCheck = (id, key) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.checked = Boolean(vis[key]);
+      el.addEventListener('change', (e) => {
+        this.lighting.getSettings()[key] = Boolean(e.target.checked);
+        this.storage.save(true);
+      });
+    };
+    bindCheck('chk-reduced-motion', 'reducedMotion');
+    bindCheck('chk-reduced-lighting', 'reducedLighting');
+    bindCheck('chk-disable-particles', 'disableParticles');
+    bindCheck('chk-low-power', 'lowPower');
+
+    document.getElementById('btn-close-guest-card')?.addEventListener('click', () => this.closeGuestCard());
+    document.querySelectorAll('[data-guest-action]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const p = this.crowd.patrons.find((o) => o.uid === this.selectedPatronUid);
+        if (!p) {
+          this.closeGuestCard();
+          return;
+        }
+        const res = this.crowd.interactWithPatron(p, btn.dataset.guestAction);
+        if (res.ok) {
+          this.showToast(res.message, 'toast-cyan', 2200);
+          this.openGuestCard(p);
+        } else {
+          this.showToast(res.reason, 'toast-gold', 2000);
+        }
+      });
+    });
+  }
+
+  openGuestCard(patron) {
+    if (!patron || typeof document === 'undefined') return;
+    this.selectedPatronUid = patron.uid;
+    const card = document.getElementById('guest-info-card');
+    if (!card) return;
+    card.classList.remove('hidden');
+
+    const rel = this.crowd.socialGraph.getRelation('OWNER', patron.regularId || patron.name);
+    const portrait = document.getElementById('guest-card-portrait');
+    if (portrait) characterRenderer.renderPortrait(portrait, patron);
+
+    const nameEl = document.getElementById('guest-card-name');
+    if (nameEl) nameEl.textContent = patron.name || patron.regularName || 'Guest';
+    const relEl = document.getElementById('guest-card-rel');
+    if (relEl) relEl.textContent = rel.stage;
+    const roleEl = document.getElementById('guest-card-role');
+    if (roleEl) roleEl.textContent = `${patron.categoryLabel || 'Guest'} • ${patron.state || 'IDLE'}`;
+    const extraEl = document.getElementById('guest-card-extra');
+    if (extraEl) {
+      extraEl.textContent = `Fav: ${(patron.favGenre || 'house').toUpperCase()} • Visits: ${patron.visitCount || 1} • Spent: $${patron.spent || 0}`;
+    }
+
+    const setBar = (id, val) => {
+      const el = document.getElementById(id);
+      if (el) el.style.width = `${Math.max(4, Math.min(100, Math.round(val)))}%`;
+    };
+    setBar('bar-guest-happy', patron.happiness ?? 75);
+    setBar('bar-guest-energy', patron.energy ?? 80);
+    setBar('bar-guest-hunger', 100 - (patron.hunger ?? 25));
+    setBar('bar-guest-thirst', 100 - (patron.thirst ?? 30));
+  }
+
+  closeGuestCard() {
+    this.selectedPatronUid = null;
+    if (typeof document !== 'undefined') {
+      document.getElementById('guest-info-card')?.classList.add('hidden');
     }
   }
 }

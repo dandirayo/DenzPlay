@@ -1,4 +1,4 @@
-// Phase 9: Dance Collection (8 Moves), Choreography, Follow My Dance & Optional Dance Battle
+// Phase 9 + v1.5.0: Classic 8 Player Moves + 12 Original Living Nightclub Dance Routines
 
 export const DANCE_MOVES = [
   { id: 'basic_groove', name: 'Basic Groove', unlockLevel: 1, rarity: 'Default', desc: 'Rhythmic bounce & classic arm swing.' },
@@ -10,6 +10,39 @@ export const DANCE_MOVES = [
   { id: 'cyber_wave', name: 'Cyber Wave', unlockLevel: 1, eventUnlock: true, rarity: 'Event', desc: 'Neon arm wave with glowing light trails.' },
   { id: 'gravity_spin', name: 'Gravity Spin', unlockLevel: 1, legendary: true, rarity: 'Legendary', desc: 'Zero-G holographic spin move.' },
 ];
+
+export const V15_DANCE_ROUTINES = [
+  { id: 'basic_groove', name: 'Basic Groove', unlockLevel: 1, rarity: 'Default', desc: 'Rhythmic bounce & classic arm swing.' },
+  { id: 'side_step', name: 'Side Step', unlockLevel: 1, rarity: 'Common', desc: 'Crisp lateral step & coordinated shoulder groove.' },
+  { id: 'disco_point', name: 'Disco Point', unlockLevel: 1, rarity: 'Rare', desc: 'Diagonal finger point & retro hip groove.' },
+  { id: 'shuffle', name: 'Shuffle', unlockLevel: 2, rarity: 'Common', desc: 'Alternating footwork & smooth weight shift.' },
+  { id: 'hip_swing', name: 'Hip Swing', unlockLevel: 2, rarity: 'Common', desc: 'Fluid hip sway with alternating arm flow.' },
+  { id: 'body_wave', name: 'Body Wave', unlockLevel: 3, rarity: 'Rare', desc: 'Flowing torso & arm wave synced to the bass.' },
+  { id: 'hands_up', name: 'Hands Up', unlockLevel: 3, rarity: 'Common', desc: 'High-energy anthem hands raised to the drop.' },
+  { id: 'spin_move', name: 'Spin Move', unlockLevel: 4, rarity: 'Epic', desc: 'Full 360-degree turn with flared arms.' },
+  { id: 'robot', name: 'Robot Dance', unlockLevel: 5, rarity: 'Rare', desc: 'Sharp mechanical elbow snaps on the beat.' },
+  { id: 'two_step', name: 'Two-Step', unlockLevel: 1, rarity: 'Common', desc: 'Smooth club two-step & relaxed head nod.' },
+  { id: 'party_jump', name: 'Party Jump', unlockLevel: 6, rarity: 'Epic', desc: 'Explosive beat-synced crowd jump.' },
+  { id: 'freestyle', name: 'Freestyle', unlockLevel: 7, rarity: 'Epic', desc: 'Dynamic blend of grooves, waves & footwork.' },
+];
+
+export const PERSONALITY_DANCE_PREFS = {
+  party_animal: ['party_jump', 'hands_up', 'freestyle', 'shuffle'],
+  introvert: ['two_step', 'basic_groove', 'side_step'],
+  influencer: ['disco_point', 'hip_swing', 'spin_move', 'body_wave'],
+  food_lover: ['basic_groove', 'two_step', 'side_step'],
+  big_spender: ['hip_swing', 'disco_point', 'two_step'],
+  music_critic: ['body_wave', 'robot', 'shuffle'],
+  social_butterfly: ['side_step', 'hands_up', 'hip_swing', 'disco_point'],
+  loyal_customer: ['basic_groove', 'two_step', 'hands_up'],
+  dance_master: ['freestyle', 'spin_move', 'shuffle', 'robot', 'party_jump'],
+  photographer: ['side_step', 'basic_groove', 'disco_point'],
+};
+
+export function pickDanceForPersonality(personalityId) {
+  const list = PERSONALITY_DANCE_PREFS[personalityId] || ['basic_groove', 'side_step', 'two_step', 'hip_swing'];
+  return list[Math.floor(Math.random() * list.length)];
+}
 
 export const FOLLOW_MILESTONES = [
   { count: 3, title: 'Dance Combo', cash: 40, xp: 20 },
@@ -43,6 +76,77 @@ export class DanceManager {
     this.battleStep = 0;
     this.battlePattern = [];
     this.battleChallengerUid = null;
+
+    // v1.5.0: Dance position reservations & crowd energy
+    this.reservedSpots = new Map(); // patronUid -> { gx, gy }
+    this.crowdEnergy = 25; // 0..100
+    this.syncMomentTimer = 0;
+  }
+
+  reserveDanceSpot(patronUid, candidateTiles) {
+    if (!candidateTiles || !candidateTiles.length) return null;
+    const minDist = 0.52;
+    const occupied = [];
+    for (const [uid, spot] of this.reservedSpots.entries()) {
+      if (uid !== patronUid) occupied.push(spot);
+    }
+
+    for (let attempt = 0; attempt < 12; attempt++) {
+      const tile = candidateTiles[Math.floor(Math.random() * candidateTiles.length)];
+      const gx = tile.gx + 0.22 + Math.random() * 0.56;
+      const gy = tile.gy + 0.22 + Math.random() * 0.56;
+      const tooClose = occupied.some((o) => Math.hypot(o.gx - gx, o.gy - gy) < minDist);
+      if (!tooClose) {
+        const spot = { gx, gy, tileGx: tile.gx, tileGy: tile.gy };
+        this.reservedSpots.set(patronUid, spot);
+        return spot;
+      }
+    }
+    const fallback = candidateTiles[Math.floor(Math.random() * candidateTiles.length)];
+    const spot = { gx: fallback.gx + 0.5, gy: fallback.gy + 0.5, tileGx: fallback.gx, tileGy: fallback.gy };
+    this.reservedSpots.set(patronUid, spot);
+    return spot;
+  }
+
+  releaseDanceSpot(patronUid) {
+    this.reservedSpots.delete(patronUid);
+  }
+
+  triggerDjDropReaction(djPos) {
+    if (!this.app?.crowd?.patrons) return 0;
+    let reacted = 0;
+    this.crowdEnergy = Math.min(100, this.crowdEnergy + 18);
+    this.syncMomentTimer = 8;
+
+    for (const p of this.app.crowd.patrons) {
+      if (['LEAVING', 'ESCORTED', 'EATING', 'SICK'].includes(p.state)) continue;
+      const dist = djPos ? Math.hypot(p.gx - djPos.gx, p.gy - djPos.gy) : 4;
+      if (dist > 8.5) continue;
+
+      const roll = Math.random();
+      if (roll < 0.35) {
+        p.state = 'DANCING';
+        p.danceMove = 'hands_up';
+        p.animOverride = 'CHEERING';
+        p.animOverrideTimer = 3.2;
+        reacted++;
+      } else if (roll < 0.65) {
+        p.state = 'DANCING';
+        p.danceMove = pickDanceForPersonality(p.personality);
+        reacted++;
+      } else if (roll < 0.85) {
+        p.animOverride = 'TAKING_PHOTO';
+        p.animOverrideTimer = 2.8;
+        reacted++;
+      }
+      if (djPos) {
+        const dx = djPos.gx - p.gx;
+        const dy = djPos.gy - p.gy;
+        p.facingDir8 = dx - dy >= 0 ? 'NE' : 'NW';
+      }
+      p.happiness = Math.min(100, (p.happiness || 70) + 6);
+    }
+    return reacted;
   }
 
   getState() {

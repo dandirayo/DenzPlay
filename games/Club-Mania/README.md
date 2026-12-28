@@ -1,6 +1,6 @@
 # CLUB MANIA — Nightclub Tycoon & DJ Simulator
 
-**Versi:** `v1.2.0` (`Stable Build` — *Club Mania Overhaul*)  
+**Versi:** `v1.5.0` (`Preview` — *Living Nightclub*)  
 **Engine:** HTML5 Canvas 2D + Web Audio API (100% web, tanpa instalasi)  
 **Platform:** HP, Tablet, Samsung DeX & Desktop
 
@@ -47,14 +47,18 @@ Buka `http://localhost:8080` di browser.
 ```bash
 node tests/baseline.mjs
 node tests/astra_v2.mjs
+node tests/v150_regression.mjs
 ```
 
-## Paket Arsip ZIP
+## Paket Arsip & Dokumentasi v1.5.0
 
-Arsip siap distribusi tersedia di `../../archive/Club-Mania-v1.2.0.zip`.
+- Dokumentasi lengkap tersedia di `docs/v1.5.0/`.
+- Arsip rilis bersih tersedia di `dist/Club-Mania-v1.5.0.zip` dan `dist/Club-Mania-v1.5.0.html`.
 
 ## Riwayat Versi
 
+- **v1.5.0** (*2026-12-28*) — *Living Nightclub*: arsitektur karakter berlapis (`js/characters/*`), 31 state animasi prosedural, 12+ rutinitas dansa BPM dengan reservasi posisi, Utility AI & Social Graph 6 tahap, grup percakapan 2–4 tamu, 15+ dekorasi baru, 8 preset pencahayaan dinamis, 5 mode kamera (termasuk Cinematic Tour), 4 preset grafis, dan kartu interaksi tamu kompak.
+- **v1.3.0** (*2026-12-26*) — Progressive Club Expansion (Tier 1–3), Live DJ on Deck, 4-zone spotlights & Demo Mode gate.
 - **v1.2.0** (*2026-12-25*) — Rebrand **CLUB MANIA**, Cinematic Main Menu, auto-versioning (`js/version.js`), dan modal Patch Notes.
 - **v1.1.0** (*2026-12-25*) — Visual polish, DJ Booth 10-tier kompak 2×1, UI responsif multi-breakpoint, dan peta eksterior isometrik 2:1.
 - **v1.0.5** (*2026-12-25*) — Astra V2 Social Life, 6 Pro DJ, Dance Battles, siklus malam `21:00–04:00`, dan 3 distrik.

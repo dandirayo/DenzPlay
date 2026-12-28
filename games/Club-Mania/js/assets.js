@@ -1,6 +1,7 @@
 import { CONFIG } from './config.js';
 import { CATALOG_ITEMS } from './catalog.js';
 import { getDiningLayout } from './transforms.js';
+import { characterRenderer } from './characters/characterRenderer.js';
 
 const HW = CONFIG.TILE_W / 2;
 const HH = CONFIG.TILE_H / 2;
@@ -1509,6 +1510,143 @@ export const SpriteRenderer = {
         break;
       }
 
+      case 'indoor_plant': {
+        this.drawAmbientShadow(ctx, center.x, center.y + 3, 14, 7, 0.42);
+        this.drawIsoBox(ctx, gx + 0.25, gy + 0.25, 0.5, 0.5, 13, '#31274A', '#211D38', '#151226', '#64E8AA');
+        ctx.fillStyle = '#1f7a5c';
+        for (let i = 0; i < 6; i++) {
+          const a = (i * Math.PI) / 3 + 0.2;
+          ctx.beginPath();
+          ctx.ellipse(center.x + Math.cos(a) * 8, center.y - 22 + Math.sin(a) * 4.5, 7.5, 3.2, a, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.fillStyle = '#64E8AA';
+        ctx.beginPath();
+        ctx.arc(center.x, center.y - 23, 3.5, 0, Math.PI * 2);
+        ctx.fill();
+        break;
+      }
+
+      case 'neon_wall_sign': {
+        this.drawAmbientShadow(ctx, center.x, center.y + 2, 13, 6.5, 0.35);
+        this.drawIsoBox(ctx, gx + 0.2, gy + 0.2, 0.6, 0.2, 34, '#211D38', '#151226', '#101329', '#F34CB5');
+        ctx.fillStyle = '#F34CB5';
+        ctx.font = 'bold 8px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('VIBE', center.x, center.y - 20);
+        this.drawGlow(ctx, center.x, center.y - 22, 22, '#F34CB5', 0.24 + beat * 0.16);
+        break;
+      }
+
+      case 'led_wall_strip': {
+        this.drawIsoDiamond(ctx, origin.x, origin.y, 1, 1, 'rgba(40, 233, 245, 0.08)', '#28E9F5', 1.8);
+        this.drawGlow(ctx, center.x, center.y, 20, '#28E9F5', 0.22 + beat * 0.2);
+        break;
+      }
+
+      case 'acoustic_panel': {
+        this.drawAmbientShadow(ctx, center.x, center.y + 3, 14, 7, 0.36);
+        this.drawIsoBox(ctx, gx + 0.15, gy + 0.2, 0.7, 0.22, 30, '#493558', '#31274A', '#211D38', '#9c6bff');
+        break;
+      }
+
+      case 'glass_partition': {
+        this.drawAmbientShadow(ctx, center.x, center.y + 3, 15, 7, 0.3);
+        this.drawIsoBox(ctx, gx + 0.1, gy + 0.35, 0.8, 0.18, 28, 'rgba(40,233,245,0.28)', 'rgba(40,233,245,0.18)', 'rgba(16,19,41,0.35)', '#28E9F5');
+        break;
+      }
+
+      case 'velvet_rope': {
+        this.drawAmbientShadow(ctx, center.x, center.y + 3, 14, 6.5, 0.35);
+        const p1 = gridToWorld(gx + 0.2, gy + 0.5);
+        const p2 = gridToWorld(gx + 0.8, gy + 0.5);
+        ctx.strokeStyle = '#FFC666';
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.moveTo(p1.x, p1.y); ctx.lineTo(p1.x, p1.y - 18);
+        ctx.moveTo(p2.x, p2.y); ctx.lineTo(p2.x, p2.y - 18);
+        ctx.stroke();
+        ctx.strokeStyle = '#F34CB5';
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.moveTo(p1.x, p1.y - 15);
+        ctx.quadraticCurveTo(center.x, center.y - 8, p2.x, p2.y - 15);
+        ctx.stroke();
+        break;
+      }
+
+      case 'decor_column': {
+        this.drawAmbientShadow(ctx, center.x, center.y + 3, 14, 7, 0.45);
+        this.drawIsoBox(ctx, gx + 0.25, gy + 0.25, 0.5, 0.5, 44, '#31274A', '#211D38', '#101329', '#28E9F5');
+        this.drawGlow(ctx, center.x, center.y - 24, 18, '#28E9F5', 0.2 + beat * 0.15);
+        break;
+      }
+
+      case 'hanging_lamp': {
+        this.drawIsoDiamond(ctx, origin.x, origin.y, 1, 1, 'rgba(255, 198, 102, 0.10)', 'rgba(255, 198, 102, 0.35)', 1.0);
+        this.drawGlow(ctx, center.x, center.y - 2, 24, '#FFC666', 0.25);
+        break;
+      }
+
+      case 'lounge_rug': {
+        this.drawIsoDiamond(ctx, origin.x, origin.y, 1, 1, '#31274A', '#FFC666', 1.5);
+        const inner = gridToWorld(gx + 0.18, gy + 0.18);
+        this.drawIsoDiamond(ctx, inner.x, inner.y, 0.64, 0.64, '#493558', '#F34CB5', 1.0);
+        break;
+      }
+
+      case 'cocktail_display': {
+        this.drawAmbientShadow(ctx, center.x, center.y + 3, 15, 7.5, 0.44);
+        this.drawIsoBox(ctx, gx + 0.15, gy + 0.2, 0.7, 0.5, 28, '#211D38', '#151226', '#101329', '#FFC666');
+        const colors = ['#28E9F5', '#F34CB5', '#FFC666', '#64E8AA'];
+        for (let i = 0; i < 4; i++) {
+          ctx.fillStyle = colors[i];
+          ctx.fillRect(center.x - 8 + i * 4.5, center.y - 34, 3, 7);
+        }
+        break;
+      }
+
+      case 'vip_sign': {
+        this.drawAmbientShadow(ctx, center.x, center.y + 3, 14, 7, 0.44);
+        this.drawIsoBox(ctx, gx + 0.25, gy + 0.25, 0.5, 0.5, 34, '#31274A', '#211D38', '#101329', '#FFC666');
+        ctx.fillStyle = '#FFC666';
+        ctx.font = 'bold 9px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('VIP', center.x, center.y - 20);
+        this.drawGlow(ctx, center.x, center.y - 22, 22, '#FFC666', 0.26);
+        break;
+      }
+
+      case 'photo_booth': {
+        this.drawAmbientShadow(ctx, center.x, center.y + 4, 18, 9, 0.48);
+        this.drawIsoBox(ctx, gx + 0.1, gy + 0.1, 0.8, 0.8, 38, '#31274A', '#211D38', '#101329', '#28E9F5');
+        ctx.fillStyle = '#F34CB5';
+        ctx.fillRect(center.x - 7, center.y - 31, 14, 11);
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(center.x, center.y - 25.5, 2.5, 0, Math.PI * 2);
+        ctx.fill();
+        this.drawGlow(ctx, center.x, center.y - 26, 22, '#28E9F5', 0.25 + beat * 0.2);
+        break;
+      }
+
+      case 'wall_screen': {
+        this.drawAmbientShadow(ctx, center.x, center.y + 3, 16, 8, 0.4);
+        this.drawIsoBox(ctx, gx + 0.1, gy + 0.2, 0.8, 0.22, 34, '#101329', '#101329', '#080B18', '#28E9F5');
+        for (let b = 0; b < 5; b++) {
+          const bh = 4 + Math.abs(Math.sin(time * 5 + b)) * 12 * (0.6 + beat);
+          ctx.fillStyle = b % 2 === 0 ? '#28E9F5' : '#F34CB5';
+          ctx.fillRect(center.x - 9 + b * 4, center.y - 15 - bh, 2.8, bh);
+        }
+        break;
+      }
+
+      case 'ambient_floor_light': {
+        this.drawIsoDiamond(ctx, origin.x, origin.y, 1, 1, 'rgba(243, 76, 181, 0.10)', 'rgba(243, 76, 181, 0.4)', 1.2);
+        this.drawGlow(ctx, center.x, center.y, 18, '#F34CB5', 0.2 + beat * 0.16);
+        break;
+      }
+
       default: {
         this.drawIsoBox(ctx, gx, gy, w, h, 20, '#4c3575', '#312052', '#21153a', '#00f0ff');
       }
@@ -1517,6 +1655,8 @@ export const SpriteRenderer = {
 
   drawCharacter(ctx, entity, state) {
     const pos = gridToWorld(entity.gx, entity.gy);
+    characterRenderer.draw(ctx, entity, pos.x, pos.y, state || {});
+    return;
     const x = pos.x;
     const y = pos.y;
     const beat = state.beatIntensity || 0;

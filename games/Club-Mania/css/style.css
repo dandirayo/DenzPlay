@@ -2492,3 +2492,125 @@ textarea#save-json-area {
   font-size: 0.96rem;
   color: var(--text-primary);
 }
+
+
+/* === Club Mania v1.5.0 — Guest Info Card, Cinematic Mode & Visual Settings === */
+.cinematic-hidden {
+  opacity: 0 !important;
+  pointer-events: none !important;
+  transition: opacity 0.35s ease;
+}
+
+.guest-info-card {
+  position: fixed;
+  right: max(12px, env(safe-area-inset-right));
+  bottom: calc(82px + env(safe-area-inset-bottom));
+  width: min(320px, calc(100vw - 24px));
+  background: rgba(16, 19, 41, 0.94);
+  border: 1px solid rgba(40, 233, 245, 0.45);
+  border-radius: 14px;
+  padding: 12px;
+  box-shadow: 0 14px 36px rgba(4, 6, 16, 0.65);
+  backdrop-filter: blur(12px);
+  z-index: 45;
+  color: #f1f5f9;
+}
+
+.guest-card-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+#guest-card-portrait {
+  width: 54px;
+  height: 54px;
+  border-radius: 10px;
+  border: 1px solid rgba(40, 233, 245, 0.4);
+  flex-shrink: 0;
+}
+
+.guest-card-meta {
+  flex: 1;
+  min-width: 0;
+}
+
+.guest-card-name-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.guest-needs-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px 10px;
+  margin-bottom: 10px;
+}
+
+.guest-need {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 11px;
+  color: #cbd5e1;
+}
+
+.need-bar {
+  height: 6px;
+  background: rgba(255, 255, 255, 0.12);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.need-bar i {
+  display: block;
+  height: 100%;
+  width: 70%;
+  background: linear-gradient(90deg, #28e9f5, #64e8aa);
+  border-radius: 999px;
+  transition: width 0.25s ease;
+}
+
+.guest-actions-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.v15-select {
+  width: 100%;
+  background: rgba(8, 11, 24, 0.9);
+  color: #f8fafc;
+  border: 1px solid rgba(40, 233, 245, 0.35);
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-size: 13px;
+  margin-bottom: 8px;
+}
+
+.v15-toggles {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px 10px;
+  margin-top: 6px;
+}
+
+.v15-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: #e2e8f0;
+  cursor: pointer;
+}
+
+@media (max-width: 480px) {
+  .guest-info-card {
+    left: 12px;
+    right: 12px;
+    width: auto;
+  }
+}

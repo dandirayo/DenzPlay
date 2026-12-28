@@ -1,0 +1,674 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#090714">
+  <title>CLUB MANIA &mdash; Nightclub Tycoon &amp; DJ Simulator</title>
+  <link rel="stylesheet" href="../css/style.css?v=1.5.0">
+</head>
+<body>
+  <canvas id="game-canvas" aria-label="Nightclub City isometric game canvas"></canvas>
+
+  <!-- Top HUD Bar -->
+  <header id="hud-top" aria-label="Club statistics and controls">
+    <div class="hud-stats">
+      <div class="hud-pill hud-club" id="btn-stats-pill" role="button" tabindex="0" title="Tap to view Club Statistics & Active Boosts">
+        <span class="club-title">NEON PULSE</span>
+        <span id="club-rating" class="stat-rating" aria-label="Club star rating">★ 1.0</span>
+      </div>
+      <button id="btn-expand-club" class="hud-pill hud-expand-btn" type="button" title="Upgrade ukuran ruangan & kapasitas club">
+        <span id="hud-tier-label">T1 &bull; Expand</span>
+      </button>
+      <div id="hud-demo-pill" class="hud-pill hud-demo-pill hidden" aria-label="Demo mode timer" title="Free Demo Mode — Login untuk akses penuh tanpa batas">
+        DEMO &bull; 05:00
+      </div>
+      <div class="hud-pill hud-cash" aria-label="Cash balance">
+        <span class="pill-dot dot-green" aria-hidden="true"></span>
+        <span id="stat-cash">$1,500</span>
+      </div>
+      <div class="hud-pill hud-level" aria-label="Club level and experience">
+        <span id="stat-level">LV 1</span>
+        <div class="xp-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="XP progress">
+          <div id="xp-bar-fill"></div>
+          <span id="xp-text">0 / 120 XP</span>
+        </div>
+      </div>
+      <div class="hud-pill hud-hype" aria-label="Club hype score">
+        <span class="icon-glyph glyph-magenta" aria-hidden="true">&#9889;</span>
+        <span id="stat-hype">0</span>
+      </div>
+      <div class="hud-pill hud-patrons" aria-label="Patrons inside club">
+        <span class="icon-glyph glyph-cyan" aria-hidden="true">&#9787;</span>
+        <span id="stat-patrons">0 / 12</span>
+      </div>
+      <div id="stat-day" class="hud-pill hud-day" aria-label="Club day and clock">DAY 1 &bull; 21:00</div>
+      <div id="night-hud-pill" class="hud-pill hud-night hidden" aria-label="Night shift clock">NIGHT 1 &bull; 0:00</div>
+    </div>
+
+    <div class="hud-controls">
+      <button id="btn-mute" class="icon-btn" type="button" aria-label="Toggle audio mute" title="Mute / Unmute">
+        <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+          <path class="sound-wave" d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+          <path class="sound-wave" d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+          <line class="sound-mute-x" x1="23" y1="9" x2="17" y2="15"></line>
+          <line class="sound-mute-x" x1="17" y1="9" x2="23" y2="15"></line>
+        </svg>
+      </button>
+      <button id="btn-zoom-in" class="icon-btn" type="button" aria-label="Zoom in" title="Zoom In">+</button>
+      <button id="btn-zoom-out" class="icon-btn" type="button" aria-label="Zoom out" title="Zoom Out">&minus;</button>
+      <button id="btn-center-view" class="icon-btn" type="button" aria-label="Center camera view" title="Fit &amp; Center View">&#8982;</button>
+      <button id="btn-settings" class="icon-btn" type="button" aria-label="Open settings" title="Settings">
+        <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="3"></circle>
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+        </svg>
+      </button>
+      <button id="btn-pause" class="icon-btn" type="button" aria-label="Pause game" title="Pause">&#10074;&#10074;</button>
+      <span id="hud-saved-badge" class="hud-saved-badge" role="status" aria-live="polite">Saved &#10003;</span>
+      <button id="btn-hud-save" class="icon-btn icon-btn-save" type="button" aria-label="Save progress" title="Save Progress">
+        <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path>
+          <polyline points="17 21 17 13 7 13 7 21"></polyline>
+          <polyline points="7 3 7 8 15 8"></polyline>
+        </svg>
+      </button>
+      <button id="btn-exit-denzplay" class="hud-exit-btn" type="button" aria-label="Save and return to DenzPlay" title="Save &amp; Kembali ke DenzPlay">
+        &larr; DenzPlay
+      </button>
+    </div>
+  </header>
+
+  <!-- Active Club Event / Viral Banner -->
+  <div id="event-banner" class="hidden" role="status" aria-live="polite">
+    <span id="event-title">HAPPY HOUR</span>
+    <span id="event-desc">2x Bar Cash &amp; faster thirst</span>
+    <span id="event-timer">30s</span>
+  </div>
+
+  <!-- Optional FPS Counter -->
+  <div id="fps-counter" class="hidden" aria-hidden="true">60 FPS</div>
+
+  <!-- Floating Toast Container -->
+  <div id="toast-container" role="region" aria-label="Notifications" aria-live="polite"></div>
+
+  <!-- Floating Placement Action Bar (Build Mode) -->
+  <div id="placement-bar" class="floating-action-bar hidden" role="toolbar" aria-label="Placement controls">
+    <span id="placement-label" class="bar-label">Placing item</span>
+    <div id="tile-tool-group" class="tile-tool-group hidden" role="group" aria-label="Floor tile brush mode">
+      <button id="btn-tile-paint" class="btn btn-ghost btn-sm tile-tool-btn active" type="button" data-tile-tool="PAINT" aria-pressed="true">PAINT</button>
+      <button id="btn-tile-rect" class="btn btn-ghost btn-sm tile-tool-btn" type="button" data-tile-tool="RECT" aria-pressed="false">AREA</button>
+      <button id="btn-tile-pan" class="btn btn-ghost btn-sm tile-tool-btn" type="button" data-tile-tool="PAN" aria-pressed="false">PAN</button>
+    </div>
+    <button id="btn-place-clear" class="btn btn-ghost btn-sm hidden" type="button">CLEAR</button>
+    <button id="btn-place-confirm" class="btn btn-green" type="button">&#10003; PLACE</button>
+    <button id="btn-place-rotate" class="btn btn-cyan" type="button">&#8635; ROTATE</button>
+    <button id="btn-place-cancel" class="btn btn-danger" type="button">&#10005; CANCEL</button>
+  </div>
+
+  <!-- Floating Edit Action Bar (Selected Furniture) -->
+  <div id="edit-bar" class="floating-action-bar hidden" role="toolbar" aria-label="Furniture edit controls">
+    <span id="edit-label" class="bar-label">Selected item</span>
+    <button id="btn-edit-rotate" class="btn btn-cyan" type="button">&#8635; ROTATE</button>
+    <button id="btn-edit-move" class="btn btn-cyan" type="button">MOVE</button>
+    <button id="btn-edit-sell" class="btn btn-gold" type="button">SELL (+50%)</button>
+    <button id="btn-edit-expand" class="btn btn-magenta" type="button">EXPAND CLUB</button>
+    <button id="btn-edit-cancel" class="btn btn-ghost" type="button">CANCEL</button>
+  </div>
+
+  <!-- Bottom Action Dock -->
+  <nav id="hud-bottom" aria-label="Primary actions">
+    <button id="btn-shop" class="dock-btn" type="button">
+      <svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"></path>
+        <line x1="3" y1="6" x2="21" y2="6"></line>
+        <path d="M16 10a4 4 0 0 1-8 0"></path>
+      </svg>
+      <span>SHOP</span>
+    </button>
+    <button id="btn-edit" class="dock-btn" type="button" aria-pressed="false">
+      <svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <polyline points="5 9 2 12 5 15"></polyline>
+        <polyline points="9 5 12 2 15 5"></polyline>
+        <polyline points="15 19 12 22 9 19"></polyline>
+        <polyline points="19 9 22 12 19 15"></polyline>
+        <line x1="2" y1="12" x2="22" y2="12"></line>
+        <line x1="12" y1="2" x2="12" y2="22"></line>
+      </svg>
+      <span>BUILD / MOVE</span>
+    </button>
+    <button id="btn-dj" class="dock-btn" type="button">
+      <svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="9"></circle>
+        <circle cx="12" cy="12" r="2"></circle>
+        <path d="M12 3a9 9 0 0 1 6.36 2.64"></path>
+      </svg>
+      <span>DJ DECK</span>
+    </button>
+    <button id="btn-wardrobe" class="dock-btn" type="button">
+      <svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M20.38 3.46L16 2a4 4 0 0 1-8 0L3.62 3.46a2 2 0 0 0-1.34 2.23l.58 3.47a1 1 0 0 0 .99.84H6v10c0 1.1.9 2 2 2h8a2 2 0 0 0 2-2V10h2.15a1 1 0 0 0 .99-.84l.58-3.47a2 2 0 0 0-1.34-2.23z"></path>
+      </svg>
+      <span>WARDROBE</span>
+    </button>
+    <button id="btn-staff" class="dock-btn" type="button">
+      <svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+        <circle cx="9" cy="7" r="4"></circle>
+        <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
+        <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+      </svg>
+      <span>STAFF</span>
+    </button>
+    <button id="btn-venues" class="dock-btn" type="button">
+      <svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"></polygon>
+        <line x1="8" y1="2" x2="8" y2="18"></line>
+        <line x1="16" y1="6" x2="16" y2="22"></line>
+      </svg>
+      <span>MAPS</span>
+    </button>
+    <button id="btn-goals" class="dock-btn" type="button">
+      <span id="goals-badge" class="badge-dot hidden" aria-label="Mission reward available"></span>
+      <svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
+      </svg>
+      <span>GOALS</span>
+    </button>
+  </nav>
+
+  <!-- Shop Bottom Drawer -->
+  <section id="drawer-shop" class="drawer hidden" aria-label="Club furniture shop">
+    <div class="overlay-header">
+      <h2>Club Shop</h2>
+      <button class="close-btn" type="button" data-close="drawer-shop" aria-label="Close shop">&times;</button>
+    </div>
+    <div id="shop-tabs" class="tab-bar" role="tablist" aria-label="Shop categories">
+      <button class="tab-btn active" type="button" role="tab" data-cat="dance" aria-selected="true">Dance</button>
+      <button class="tab-btn" type="button" role="tab" data-cat="bars" aria-selected="false">Bars</button>
+      <button class="tab-btn" type="button" role="tab" data-cat="seating" aria-selected="false">Seating</button>
+      <button class="tab-btn" type="button" role="tab" data-cat="dining" aria-selected="false">Dining</button>
+      <button class="tab-btn" type="button" role="tab" data-cat="decor" aria-selected="false">Decor</button>
+      <button class="tab-btn" type="button" role="tab" data-cat="vip" aria-selected="false">VIP</button>
+    </div>
+    <div id="shop-grid" class="shop-grid"></div>
+  </section>
+
+  <!-- DJ Deck Modal -->
+  <div id="modal-dj" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="dj-modal-title">
+    <div class="modal-panel modal-panel-wide">
+      <div class="overlay-header">
+        <h2 id="dj-modal-title">DJ Deck</h2>
+        <button class="close-btn" type="button" data-close="modal-dj" aria-label="Close DJ deck">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div id="dj-booth-upgrade-box"></div>
+        <p class="modal-hint">Switch music style to match guest taste and boost tips.</p>
+        <div id="genre-list" class="genre-grid"></div>
+        <div class="hype-drop-box">
+          <div class="hype-drop-meta">
+            <strong>HYPE DROP!</strong>
+            <span id="hype-drop-status">Ready &mdash; 15s of 2x dance speed &amp; 2x tips</span>
+          </div>
+          <button id="btn-hype-drop" class="btn btn-magenta btn-lg" type="button">TRIGGER HYPE DROP</button>
+        </div>
+        <div id="pro-dj-section" class="stack-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Wardrobe Modal -->
+  <div id="modal-wardrobe" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="wardrobe-modal-title">
+    <div class="modal-panel modal-panel-wide">
+      <div class="overlay-header">
+        <h2 id="wardrobe-modal-title">Owner Wardrobe</h2>
+        <span id="wardrobe-perk-badge" class="meta-pill">No Perk</span>
+        <button class="close-btn" type="button" data-close="modal-wardrobe" aria-label="Close wardrobe">&times;</button>
+      </div>
+      <div class="modal-body wardrobe-layout">
+        <div class="wardrobe-preview-col">
+          <canvas id="wardrobe-preview-canvas" width="120" height="120" aria-label="Owner avatar live preview"></canvas>
+          <p class="meta-caption">Tap any floor tile in-game to walk your avatar.</p>
+        </div>
+        <div class="wardrobe-controls-col">
+          <div id="wardrobe-tabs" class="tab-bar" role="tablist" aria-label="Wardrobe categories">
+            <button class="tab-btn active" type="button" role="tab" data-wtab="style" aria-selected="true">Skin &amp; Hair</button>
+            <button class="tab-btn" type="button" role="tab" data-wtab="outfits" aria-selected="false">Outfits</button>
+            <button class="tab-btn" type="button" role="tab" data-wtab="accessories" aria-selected="false">Accessories</button>
+          </div>
+          <div id="wardrobe-content" class="wardrobe-content"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Staff Modal -->
+  <div id="modal-staff" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="staff-modal-title">
+    <div class="modal-panel">
+      <div class="overlay-header">
+        <h2 id="staff-modal-title">Staff Roster</h2>
+        <button class="close-btn" type="button" data-close="modal-staff" aria-label="Close staff modal">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p class="modal-hint">Staff are paid hourly wages every game hour. Hire or fire anytime to balance profit.</p>
+        <div id="staff-payroll-summary" class="stats-strip"></div>
+        <div id="staff-list" class="stack-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Goals Modal -->
+  <div id="modal-goals" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="goals-modal-title">
+    <div class="modal-panel">
+      <div class="overlay-header">
+        <h2 id="goals-modal-title">Club Goals</h2>
+        <span id="goals-progress-label" class="meta-pill">0 / 15</span>
+        <button class="close-btn" type="button" data-close="modal-goals" aria-label="Close goals modal">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div id="goals-list" class="stack-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Club Rating, Reviews, Selfies, Famous Board & Stats Modal -->
+  <div id="modal-stats" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="stats-modal-title">
+    <div class="modal-panel modal-panel-wide">
+      <div class="overlay-header">
+        <h2 id="stats-modal-title">Club Rating &amp; Reviews</h2>
+        <span id="stats-rating-pill" class="meta-pill">★ 1.0</span>
+        <button class="close-btn" type="button" data-close="modal-stats" aria-label="Close club reviews">&times;</button>
+      </div>
+      <div id="stats-tabs" class="tab-bar" role="tablist" aria-label="Club info sections">
+        <button class="tab-btn active" type="button" role="tab" data-stab="reviews" aria-selected="true">Reviews &amp; Selfies</button>
+        <button class="tab-btn" type="button" role="tab" data-stab="famous" aria-selected="false">Famous Board</button>
+        <button class="tab-btn" type="button" role="tab" data-stab="stats" aria-selected="false">Stats &amp; Boosts</button>
+      </div>
+      <div class="modal-body" id="stats-modal-body"></div>
+    </div>
+  </div>
+
+  <!-- Settings Modal -->
+  <div id="modal-settings" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="settings-modal-title">
+    <div class="modal-panel">
+      <div class="overlay-header">
+        <h2 id="settings-modal-title">Settings &amp; Save</h2>
+        <button class="close-btn" type="button" data-close="modal-settings" aria-label="Close settings modal">&times;</button>
+      </div>
+      <div class="modal-body settings-body">
+        <div class="settings-row">
+          <button id="btn-save-now" class="btn btn-green" type="button">SAVE NOW</button>
+          <button id="btn-toggle-fps" class="btn btn-cyan" type="button">FPS: OFF</button>
+        </div>
+        <div class="settings-group v15-visual-settings">
+          <label for="select-lighting-preset">Dynamic Lighting Preset</label>
+          <select id="select-lighting-preset" class="v15-select">
+            <option value="neon_pulse">Neon Pulse</option>
+            <option value="sunset_lounge">Sunset Lounge</option>
+            <option value="midnight_blue">Midnight Blue</option>
+            <option value="cyber_purple">Cyber Purple</option>
+            <option value="tropical_party">Tropical Party</option>
+            <option value="golden_vip">Golden VIP</option>
+            <option value="underground_red">Underground Red</option>
+            <option value="crystal_ice">Crystal Ice</option>
+          </select>
+          <label for="select-camera-preset">Camera Mode</label>
+          <select id="select-camera-preset" class="v15-select">
+            <option value="GAMEPLAY">Gameplay (Default)</option>
+            <option value="OVERVIEW">Overview</option>
+            <option value="CLOSE_UP">Close-Up</option>
+            <option value="FOLLOW_OWNER">Follow Owner</option>
+            <option value="CINEMATIC">Cinematic Tour</option>
+          </select>
+          <label for="select-graphics-preset">Graphics Quality</label>
+          <select id="select-graphics-preset" class="v15-select">
+            <option value="AUTO">Auto</option>
+            <option value="LOW">Low (30 FPS Battery Saver)</option>
+            <option value="MEDIUM">Medium (Tablet Balanced)</option>
+            <option value="HIGH">High (60 FPS Desktop)</option>
+          </select>
+          <div class="v15-toggles">
+            <label class="v15-toggle"><input id="chk-reduced-motion" type="checkbox"> Reduced Motion</label>
+            <label class="v15-toggle"><input id="chk-reduced-lighting" type="checkbox"> Reduced Lighting</label>
+            <label class="v15-toggle"><input id="chk-disable-particles" type="checkbox"> Disable Particles</label>
+            <label class="v15-toggle"><input id="chk-low-power" type="checkbox"> Low-Power Mode</label>
+          </div>
+        </div>
+        <div class="settings-group">
+          <label for="save-json-area">Export / Import Save JSON</label>
+          <textarea id="save-json-area" rows="4" placeholder="Click Export Save to generate JSON, or paste a backup JSON here to import..."></textarea>
+          <div class="settings-row">
+            <button id="btn-export-save" class="btn btn-cyan" type="button">EXPORT SAVE</button>
+            <button id="btn-import-save" class="btn btn-gold" type="button">IMPORT SAVE</button>
+          </div>
+        </div>
+        <div class="settings-danger">
+          <p class="modal-hint">Resetting deletes your saved club permanently.</p>
+          <button id="btn-reset-club" class="btn btn-danger" type="button">RESET CLUB</button>
+        </div>
+        <p id="save-meta-info" class="meta-caption">Auto-save active every 15s.</p>
+        <p id="settings-version-info" class="meta-caption">Build: v1.2.0 (Club Mania Overhaul)</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Pause Menu Overlay -->
+  <div id="pause-overlay" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="pause-title">
+    <div class="modal-panel menu-panel">
+      <p class="start-kicker">GAME PAUSED</p>
+      <h2 id="pause-title" class="menu-heading">CLUB MANIA</h2>
+      <div class="menu-stack">
+        <button id="btn-pause-resume" class="btn btn-green btn-lg" type="button">RESUME</button>
+        <button id="btn-pause-save" class="btn btn-cyan btn-lg" type="button">SAVE NOW</button>
+        <button id="btn-pause-wardrobe" class="btn btn-magenta btn-lg" type="button">WARDROBE</button>
+        <button id="btn-pause-settings" class="btn btn-ghost btn-lg" type="button">SETTINGS</button>
+        <button id="btn-pause-exit-denzplay" class="btn btn-magenta btn-lg" type="button">SAVE &amp; EXIT TO DENZPLAY</button>
+        <button id="btn-pause-menu" class="btn btn-danger btn-lg" type="button">BACK TO MAIN MENU</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Cinematic CLUB MANIA Main Menu Overlay -->
+  <div id="main-menu-overlay" role="dialog" aria-modal="true" aria-labelledby="main-menu-title">
+    <canvas id="menu-bg-canvas" aria-hidden="true"></canvas>
+    <div id="menu-bg-photo" class="menu-bg-photo hidden" aria-hidden="true"></div>
+    <div class="menu-vignette" aria-hidden="true"></div>
+
+    <!-- Top-Right Live Version Badge -->
+    <div id="menu-version-top" class="menu-ver-top" aria-label="Game version">
+      <span class="ver-dot" aria-hidden="true"></span>
+      <span id="menu-version-top-text">VERSION v1.2.0 &bull; LIVE BUILD</span>
+    </div>
+
+    <!-- Centered Neon Glass Menu Frame -->
+    <div class="cm-menu-frame">
+      <div class="cm-logo-wrap">
+        <h1 id="main-menu-title" class="cm-logo">
+          <span class="cm-logo-club">
+            <svg class="cm-logo-icon" viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M3 18v-6a9 9 0 0 1 18 0v6"></path>
+              <path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"></path>
+            </svg>
+            CLUB
+          </span>
+          <span class="cm-logo-mania">MANIA</span>
+        </h1>
+        <p class="cm-subtitle">NIGHTCLUB TYCOON &amp; DJ SIMULATOR</p>
+      </div>
+
+      <nav class="cm-menu-list" role="menu" aria-label="Main menu options">
+        <button id="btn-menu-continue" class="cm-menu-item hidden" type="button" role="menuitem">
+          <span class="cm-bracket cm-bracket-l" aria-hidden="true">[ &#9656;</span>
+          <span class="cm-item-body">
+            <span class="cm-item-label">CONTINUE GAME</span>
+            <small id="menu-continue-meta" class="cm-item-sub">LV 1 &bull; $800 &bull; Peron Senja</small>
+          </span>
+          <span class="cm-bracket cm-bracket-r" aria-hidden="true">]</span>
+        </button>
+
+        <button id="btn-menu-new" class="cm-menu-item" type="button" role="menuitem">
+          <span class="cm-bracket cm-bracket-l" aria-hidden="true">[ &#9656;</span>
+          <span class="cm-item-body">
+            <span class="cm-item-label">NEW GAME</span>
+          </span>
+          <span class="cm-bracket cm-bracket-r" aria-hidden="true">]</span>
+        </button>
+
+        <button id="btn-menu-night" class="cm-menu-item" type="button" role="menuitem">
+          <span class="cm-bracket cm-bracket-l" aria-hidden="true">[ &#9656;</span>
+          <span class="cm-item-body">
+            <span class="cm-item-label">NIGHT SHIFT: KERETA TERAKHIR</span>
+          </span>
+          <span class="cm-bracket cm-bracket-r" aria-hidden="true">]</span>
+        </button>
+
+        <button id="btn-menu-wardrobe" class="cm-menu-item" type="button" role="menuitem">
+          <span class="cm-bracket cm-bracket-l" aria-hidden="true">[ &#9656;</span>
+          <span class="cm-item-body">
+            <span class="cm-item-label">WARDROBE &amp; CUSTOMIZE</span>
+          </span>
+          <span class="cm-bracket cm-bracket-r" aria-hidden="true">]</span>
+        </button>
+
+        <button id="btn-menu-multiplayer" class="cm-menu-item" type="button" role="menuitem">
+          <span class="cm-bracket cm-bracket-l" aria-hidden="true">[ &#9656;</span>
+          <span class="cm-item-body">
+            <span class="cm-item-label">MULTIPLAYER <span class="cm-soon-pill">SOON</span></span>
+          </span>
+          <span class="cm-bracket cm-bracket-r" aria-hidden="true">]</span>
+        </button>
+
+        <button id="btn-menu-settings" class="cm-menu-item" type="button" role="menuitem">
+          <span class="cm-bracket cm-bracket-l" aria-hidden="true">[ &#9656;</span>
+          <span class="cm-item-body">
+            <span class="cm-item-label">OPTIONS</span>
+          </span>
+          <span class="cm-bracket cm-bracket-r" aria-hidden="true">]</span>
+        </button>
+
+        <button id="btn-menu-reviews" class="cm-menu-item" type="button" role="menuitem">
+          <span class="cm-bracket cm-bracket-l" aria-hidden="true">[ &#9656;</span>
+          <span class="cm-item-body">
+            <span class="cm-item-label">REVIEW &amp; PATCH NOTES</span>
+          </span>
+          <span class="cm-bracket cm-bracket-r" aria-hidden="true">]</span>
+        </button>
+      </nav>
+    </div>
+
+    <!-- Bottom Bar: Copyright, Keyboard Hints & Build Badge -->
+    <footer class="cm-menu-footer">
+      <span class="cm-copyright">&copy; 2026 Club Mania Studios</span>
+      <span class="cm-key-hints" aria-hidden="true">
+        <kbd>Enter</kbd> Select &bull; <kbd>Esc</kbd> Back &bull; <kbd>&uarr; / &darr;</kbd> Navigate
+      </span>
+      <span id="menu-version-bottom" class="cm-ver-bottom">Version v1.2.0 &bull; Stable Build</span>
+    </footer>
+  </div>
+
+  <!-- Review & Patch Notes Modal (accessible from Main Menu) -->
+  <div id="modal-patch-notes" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="patch-notes-title">
+    <div class="modal-panel modal-panel-wide">
+      <div class="overlay-header">
+        <h2 id="patch-notes-title">Review &amp; Patch Notes</h2>
+        <span id="patch-notes-ver-pill" class="meta-pill">v1.2.0</span>
+        <button class="close-btn" type="button" data-close="modal-patch-notes" aria-label="Close patch notes">&times;</button>
+      </div>
+      <div id="patch-notes-tabs" class="tab-bar" role="tablist" aria-label="Patch notes and reviews">
+        <button id="patch-notes-changelog-tab" class="tab-btn active" type="button" role="tab" data-ptab="changelog" aria-selected="true">Patch Notes</button>
+        <button id="patch-notes-reviews-tab" class="tab-btn" type="button" role="tab" data-ptab="reviews" aria-selected="false">Club Reviews</button>
+      </div>
+      <div id="patch-notes-body" class="modal-body"></div>
+    </div>
+  </div>
+
+  <!-- Night Mode: Prep Modal (Phase 6) -->
+  <div id="modal-night-prep" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="night-prep-title">
+    <div class="modal-panel">
+      <div class="overlay-header">
+        <h2 id="night-prep-title">Night Shift Preparation</h2>
+        <button id="btn-night-cancel" class="close-btn" type="button" aria-label="Return to sandbox">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p id="night-prep-summary" class="modal-hint"></p>
+        <div class="menu-stack">
+          <button id="btn-night-open" class="btn btn-green btn-lg" type="button">OPEN DOORS (START NIGHT)</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Night Mode: Last Train Decision Modal -->
+  <div id="modal-night-decision" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="night-decision-title">
+    <div class="modal-panel">
+      <div class="overlay-header">
+        <h2 id="night-decision-title">Kereta Terakhir Arrived!</h2>
+      </div>
+      <div class="modal-body">
+        <p id="night-decision-meta" class="modal-hint"></p>
+        <div class="menu-stack">
+          <button id="btn-choice-all" class="btn btn-gold btn-lg" type="button">ACCEPT ALL AT ONCE (6 Guests &mdash; High Queue Risk)</button>
+          <button id="btn-choice-waves" class="btn btn-cyan btn-lg" type="button">TWO WAVES (3 + 3 Guests &mdash; Balanced)</button>
+          <button id="btn-choice-lounge" class="btn btn-magenta btn-lg" type="button">SPLIT TO LOUNGE (3 Bar + 3 Lounge)</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Night Mode: Shift Recap Modal -->
+  <div id="modal-night-recap" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="night-recap-title">
+    <div class="modal-panel">
+      <div class="overlay-header">
+        <h2 id="night-recap-title">Night Shift Recap</h2>
+      </div>
+      <div class="modal-body">
+        <div id="night-recap-body"></div>
+        <div class="settings-row">
+          <button id="btn-recap-next" class="btn btn-green btn-lg" type="button">NEXT NIGHT</button>
+          <button id="btn-recap-sandbox" class="btn btn-ghost btn-lg" type="button">SANDBOX MODE</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Phase 7: Club Incident Modal -->
+  <div id="modal-incident" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="incident-title">
+    <div class="modal-panel">
+      <div class="overlay-header">
+        <h2 id="incident-title">Club Incident</h2>
+      </div>
+      <div class="modal-body">
+        <p id="incident-desc" class="modal-hint"></p>
+        <div class="menu-stack">
+          <button id="btn-incident-a" class="btn btn-green btn-lg" type="button">Option A</button>
+          <button id="btn-incident-b" class="btn btn-ghost btn-lg" type="button">Option B</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Phase 9: Dance Collection, Follow My Dance & Battle Modal (opened by tapping Owner YOU) -->
+  <div id="modal-dance" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="dance-modal-title">
+    <div class="modal-panel modal-panel-wide">
+      <div class="overlay-header">
+        <h2 id="dance-modal-title">Dance Collection &amp; Floor Leader</h2>
+        <button class="close-btn" type="button" data-close="modal-dance" aria-label="Close dance menu">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="settings-row">
+          <button id="btn-follow-dance" class="btn btn-cyan btn-lg" type="button">FOLLOW MY DANCE!</button>
+          <button id="btn-start-battle" class="btn btn-magenta btn-lg" type="button">DANCE BATTLE</button>
+        </div>
+        <div id="dance-move-list" class="stack-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Phase 9: Optional 4-Zone Rhythm Dance Battle Modal -->
+  <div id="modal-dance-battle" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="battle-modal-title">
+    <div class="modal-panel">
+      <div class="overlay-header">
+        <h2 id="battle-modal-title">Dance Battle!</h2>
+        <button class="close-btn" type="button" data-close="modal-dance-battle" aria-label="Cancel dance battle">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p id="battle-status" class="modal-hint">Tap the highlighted neon beat pad!</p>
+        <div id="battle-pads" class="recap-grid">
+          <button class="btn btn-cyan btn-lg battle-pad" type="button" data-zone="0">PAD 1 (LEFT)</button>
+          <button class="btn btn-magenta btn-lg battle-pad" type="button" data-zone="1">PAD 2 (UP)</button>
+          <button class="btn btn-gold btn-lg battle-pad" type="button" data-zone="2">PAD 3 (DOWN)</button>
+          <button class="btn btn-green btn-lg battle-pad" type="button" data-zone="3">PAD 4 (RIGHT)</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Day Cycle Nightly Earnings Report Modal -->
+  <div id="modal-day-summary" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="day-summary-title">
+    <div class="modal-panel">
+      <div class="overlay-header">
+        <h2 id="day-summary-title">Night Report &mdash; Day 1</h2>
+      </div>
+      <div class="modal-body">
+        <div id="day-summary-body"></div>
+        <button id="btn-day-next" class="btn btn-green btn-lg" type="button">START DAY 2</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Venues / Maps Modal -->
+  <div id="modal-venues" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="venues-modal-title">
+    <div class="modal-panel modal-panel-wide">
+      <div class="overlay-header">
+        <h2 id="venues-modal-title">City Districts &amp; Maps</h2>
+        <button class="close-btn" type="button" data-close="modal-venues" aria-label="Close maps modal">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p class="modal-hint">Unlock and switch districts to transform your club atmosphere and earn district bonuses!</p>
+        <div id="venues-list" class="stack-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Expand Club Modal (v1.3 Progressive Expansion) -->
+  <div id="modal-expand-club" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="expand-modal-title">
+    <div class="modal-panel modal-panel-wide">
+      <div class="overlay-header">
+        <h2 id="expand-modal-title">Expand Club Room</h2>
+        <button class="close-btn" type="button" data-close="modal-expand-club" aria-label="Close expand modal">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p class="modal-hint">Perluas ruangan club secara bertahap untuk menambah kapasitas tamu, area VIP, dan moving spotlights tanpa menghapus furnitur terpasang.</p>
+        <div id="expand-tiers-list" class="stack-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Demo Gate Modal (v1.3 Visitor Demo -> DenzPlay Login / Register) -->
+  <div id="modal-demo-gate" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="demo-gate-title">
+    <div class="modal-panel demo-gate-panel">
+      <p class="start-kicker" style="color:#00f0ff">FREE DEMO COMPLETE</p>
+      <h2 id="demo-gate-title" class="menu-heading">Waktu Demo Selesai! 🎉</h2>
+      <p id="demo-gate-reason" class="modal-hint">Login atau buat akun gratis DenzPlay untuk menyimpan progres ini dan lanjut main tanpa batas.</p>
+      <div id="demo-gate-summary" class="demo-summary-grid"></div>
+      <div class="menu-stack">
+        <button id="btn-demo-register" class="btn btn-magenta btn-lg" type="button">REGISTER GRATIS &amp; LANJUT MAIN</button>
+        <button id="btn-demo-login" class="btn btn-cyan btn-lg" type="button">LOGIN AKUN DENZPLAY</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- v1.5.0 Compact Guest Info & Interaction Card -->
+  <aside id="guest-info-card" class="guest-info-card hidden" role="dialog" aria-label="Guest profile and interactions">
+    <div class="guest-card-header">
+      <canvas id="guest-card-portrait" width="72" height="72" aria-hidden="true"></canvas>
+      <div class="guest-card-meta">
+        <div class="guest-card-name-row">
+          <strong id="guest-card-name">Guest</strong>
+          <span id="guest-card-rel" class="meta-pill">STRANGER</span>
+        </div>
+        <div id="guest-card-role" class="meta-caption">Regular Guest &bull; Dancing</div>
+        <div id="guest-card-extra" class="meta-caption">Fav: House &bull; Visits: 1 &bull; Spent: $0</div>
+      </div>
+      <button id="btn-close-guest-card" class="close-btn" type="button" aria-label="Close guest card">&times;</button>
+    </div>
+    <div class="guest-needs-grid">
+      <div class="guest-need"><span>Happy</span><div class="need-bar"><i id="bar-guest-happy"></i></div></div>
+      <div class="guest-need"><span>Energy</span><div class="need-bar"><i id="bar-guest-energy"></i></div></div>
+      <div class="guest-need"><span>Hunger</span><div class="need-bar"><i id="bar-guest-hunger"></i></div></div>
+      <div class="guest-need"><span>Thirst</span><div class="need-bar"><i id="bar-guest-thirst"></i></div></div>
+    </div>
+    <div class="guest-actions-grid">
+      <button class="btn btn-cyan btn-sm" type="button" data-guest-action="greet">Greet</button>
+      <button class="btn btn-cyan btn-sm" type="button" data-guest-action="chat">Chat</button>
+      <button class="btn btn-gold btn-sm" type="button" data-guest-action="offer_drink">Drink ($25)</button>
+      <button class="btn btn-magenta btn-sm" type="button" data-guest-action="invite_dance">Dance</button>
+      <button class="btn btn-gold btn-sm" type="button" data-guest-action="send_vip">Send VIP</button>
+      <button class="btn btn-green btn-sm" type="button" data-guest-action="take_photo">Photo</button>
+    </div>
+  </aside>
+
+  <script type="module" src="../js/main.js?v=1.5.0"></script>
+</body>
+</html>

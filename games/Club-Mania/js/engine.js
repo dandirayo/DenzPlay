@@ -48,6 +48,9 @@ export class GameEngine {
     this.venueBackdrops = new Map();
     this._floorCache = { key: null, canvas: null, ox: 0, oy: 0 };
     this._bgGradCache = { key: null, grad: null };
+    this.cameraPreset = 'GAMEPLAY'; // OVERVIEW | GAMEPLAY | CLOSE_UP | FOLLOW_OWNER | CINEMATIC
+    this.cinematicTimer = 0;
+    this.lastDt = 0.016;
 
     this._handleResize();
     this.fitCameraToViewport(true);
@@ -169,6 +172,52 @@ export class GameEngine {
 
     if (force) {
       this.userZoomed = false;
+    }
+  }
+
+  setCameraPreset(preset) {
+    const valid = ['OVERVIEW', 'GAMEPLAY', 'CLOSE_UP', 'FOLLOW_OWNER', 'CINEMATIC'];
+    if (!valid.includes(preset)) return false;
+    this.cameraPreset = preset;
+    this.cinematicTimer = 0;
+
+    const hudTop = document.getElementById('hud-top');
+    const hudBot = document.getElementById('hud-bottom');
+    if (hudTop) hudTop.classList.toggle('cinematic-hidden', preset === 'CINEMATIC');
+    if (hudBot) hudBot.classList.toggle('cinematic-hidden', preset === 'CINEMATIC');
+
+    if (preset === 'OVERVIEW') {
+      this.targetZoom = Math.max(this.getMinZoom(), this._computeFitZoom() * 0.88);
+      this.fitCameraToViewport(true);
+    } else if (preset === 'GAMEPLAY') {
+      this.fitCameraToViewport(true);
+    } else if (preset === 'CLOSE_UP') {
+      const tier = CONFIG.CLUB_TIERS[this.app.state?.clubTier || 1] || CONFIG.CLUB_TIERS[1];
+      const cx = (tier.minX + tier.maxX + 1) * 0.5;
+      const cy = (tier.minY + tier.maxY + 1) * 0.5;
+      const w = gridToWorld(cx, cy);
+      this.targetZoom = Math.min(CONFIG.CAMERA.maxZoom, 1.38);
+      this.targetCamX = -w.x;
+      this.targetCamY = -w.y;
+      this.userZoomed = true;
+    } else if (preset === 'FOLLOW_OWNER' && this.app.crowd?.owner) {
+      const o = this.app.crowd.owner;
+      const w = gridToWorld(o.gx, o.gy);
+      this.targetZoom = Math.min(CONFIG.CAMERA.maxZoom, 1.28);
+      this.targetCamX = -w.x;
+      this.targetCamY = -w.y;
+      this.userZoomed = true;
+    } else if (preset === 'CINEMATIC') {
+      this.targetZoom = Math.min(CONFIG.CAMERA.maxZoom, 1.25);
+      this.userZoomed = true;
+    }
+    this._clampTargetCamera();
+    return true;
+  }
+
+  exitCinematicIfActive() {
+    if (this.cameraPreset === 'CINEMATIC') {
+      this.setCameraPreset('GAMEPLAY');
     }
   }
 
@@ -468,9 +517,44 @@ export class GameEngine {
     const genreObj = CONFIG.GENRES[this.app.state.currentGenre] || CONFIG.GENRES.house;
     const venue = this.app.venues ? this.app.venues.getActiveVenue() : null;
     const pal = venue ? venue.palette : CONFIG.COLORS;
+    const vis = this.app.lighting ? this.app.lighting.getSettings() : {};
+    const allowedSpeechUids = this.app.crowd?.conversations
+      ? this.app.crowd.conversations.getAllowedSpeechUids(this.app.crowd.patrons, 3)
+      : null;
+
+    // Follow-owner or Cinematic smooth camera tracking
+    if (this.cameraPreset === 'FOLLOW_OWNER' && this.app.crowd?.owner) {
+      const w = gridToWorld(this.app.crowd.owner.gx, this.app.crowd.owner.gy);
+      this.targetCamX = -w.x;
+      this.targetCamY = -w.y;
+    } else if (this.cameraPreset === 'CINEMATIC') {
+      this.cinematicTimer += this.lastDt || 0.016;
+      const focusIdx = Math.floor(this.cinematicTimer / 5.5) % 3;
+      let fx = 3;
+      let fy = 4;
+      const djBooth = this.app.build?.getDjBooth?.();
+      if (focusIdx === 0 && djBooth) {
+        fx = djBooth.gx + 1;
+        fy = djBooth.gy + 0.5;
+      } else if (focusIdx === 1 && this.app.crowd?.patrons?.length) {
+        const p = this.app.crowd.patrons[0];
+        fx = p.gx;
+        fy = p.gy;
+      } else if (this.app.crowd?.owner) {
+        fx = this.app.crowd.owner.gx;
+        fy = this.app.crowd.owner.gy;
+      }
+      const w = gridToWorld(fx, fy);
+      this.targetCamX = -w.x + Math.sin(this.time * 0.35) * 28;
+      this.targetCamY = -w.y + Math.cos(this.time * 0.3) * 16;
+    }
+
     const renderState = {
       time: this.time,
-      beatIntensity: this.app.audio.beatIntensity,
+      dt: this.lastDt || 0.016,
+      bpm: genreObj.bpm || 124,
+      cameraZoom: this.camera.zoom,
+      beatIntensity: vis.reducedMotion ? 0 : this.app.audio.beatIntensity,
       genreColor: genreObj.color,
       venuePalette: pal,
       venueId: venue ? venue.id : 'peron_senja',
@@ -480,6 +564,10 @@ export class GameEngine {
       djBooth: this.app.build?.getDjBooth?.() || null,
       activeDjColor: this.app.dj?.getActiveDj?.()?.color || null,
       placedItems: this.app.state?.placedItems || [],
+      allowedSpeechUids,
+      selectedPatronUid: this.app.selectedPatronUid || null,
+      reducedMotion: Boolean(vis.reducedMotion),
+      reducedLighting: Boolean(vis.reducedLighting),
     };
 
     // Background gradient (cached per venue & viewport height)
@@ -507,9 +595,16 @@ export class GameEngine {
     this._renderHighlights(ctx, renderState);
     this._renderEntities(ctx, renderState);
     this.app.particles.renderSpotlights(ctx, renderState);
-    this.app.particles.render(ctx);
+    if (!vis.disableParticles) {
+      this.app.particles.render(ctx);
+    }
 
     ctx.restore();
+
+    // v1.5.0 Layered Lighting & Atmosphere Overlay (8 presets, haze, disco reflections)
+    if (this.app.lighting) {
+      this.app.lighting.renderAtmosphereOverlay(ctx, this.width, this.height, renderState);
+    }
 
     // Rain overlay during Night Mode ("Kereta Terakhir")
     if (this.app.nightMode && this.app.nightMode.isRaining()) {
@@ -960,14 +1055,19 @@ export class GameEngine {
       for (let gy = 0; gy < N; gy++) {
         const p = gridToWorld(gx, gy);
         const inside = gx >= tierDef.minX && gx <= tierDef.maxX && gy >= tierDef.minY && gy <= tierDef.maxY;
-        const fill = inside
-          ? ((gx + gy) % 2 === 0 ? floorA : floorB)
-          : 'rgba(8, 5, 18, 0.78)';
-        const stroke = inside ? CONFIG.COLORS.floorGridLine : 'rgba(120, 80, 180, 0.08)';
-        SpriteRenderer.drawIsoDiamond(octx, p.x, p.y, 1, 1, fill, stroke, inside ? 0.8 : 0.5);
+        if (inside) {
+          const fill = (gx + gy) % 2 === 0 ? floorA : floorB;
+          SpriteRenderer.drawIsoDiamond(octx, p.x, p.y, 1, 1, fill, CONFIG.COLORS.floorGridLine, 0.85);
+        } else {
+          // Architectural exterior terrace / expansion partition tiles (never raw empty black void)
+          const extFill = (gx + gy) % 2 === 0 ? 'rgba(22, 20, 42, 0.88)' : 'rgba(18, 16, 36, 0.88)';
+          const extStroke = 'rgba(120, 102, 178, 0.14)';
+          SpriteRenderer.drawIsoDiamond(octx, p.x, p.y, 1, 1, extFill, extStroke, 0.6);
+        }
       }
     }
     if (tierDef.tier < 3) {
+      // Architectural glass/neon partition border around active room
       const origin = gridToWorld(tierDef.minX, tierDef.minY);
       SpriteRenderer.drawIsoDiamond(
         octx,
@@ -975,10 +1075,25 @@ export class GameEngine {
         origin.y,
         tierDef.size,
         tierDef.size,
-        'rgba(0, 240, 255, 0.02)',
-        'rgba(0, 240, 255, 0.52)',
-        2,
+        'rgba(40, 233, 245, 0.025)',
+        'rgba(40, 233, 245, 0.62)',
+        2.2,
       );
+      // Subtle future expansion zone badge on locked terrace
+      const badgePos = gridToWorld(Math.min(N - 2, tierDef.maxX + 2), Math.min(N - 2, tierDef.minY + 2));
+      octx.save();
+      octx.fillStyle = 'rgba(16, 19, 41, 0.82)';
+      octx.strokeStyle = 'rgba(255, 198, 102, 0.45)';
+      octx.lineWidth = 1.2;
+      octx.beginPath();
+      octx.roundRect(badgePos.x - 44, badgePos.y - 10, 88, 20, 6);
+      octx.fill();
+      octx.stroke();
+      octx.fillStyle = '#FFC666';
+      octx.font = '700 8px system-ui, sans-serif';
+      octx.textAlign = 'center';
+      octx.fillText(`EXPAND TIER ${tierDef.tier + 1}`, badgePos.x, badgePos.y + 3);
+      octx.restore();
     }
     const mat = gridToWorld(CONFIG.ENTRANCE_TILE.gx, CONFIG.ENTRANCE_TILE.gy);
     SpriteRenderer.drawIsoDiamond(octx, mat.x, mat.y, 1, 1, 'rgba(0, 240, 255, 0.14)', 'rgba(0, 240, 255, 0.55)', 1.5);
@@ -1134,7 +1249,11 @@ export class GameEngine {
       });
     }
 
-    drawList.sort((a, b) => a.depth - b.depth);
+    drawList.sort((a, b) => {
+      if (Math.abs(a.depth - b.depth) > 0.001) return a.depth - b.depth;
+      if (a.kind !== b.kind) return a.kind === 'furniture' ? -1 : 1;
+      return String(a.ref?.uid || '').localeCompare(String(b.ref?.uid || ''));
+    });
 
     for (const entry of drawList) {
       if (entry.kind === 'furniture') {

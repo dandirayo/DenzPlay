@@ -2,11 +2,11 @@
 
 export const APP_VERSION = {
   major: 1,
-  minor: 3,
+  minor: 5,
   patch: 0,
-  channel: 'Stable Build', // 'Alpha' | 'Beta' | 'Stable Build' | 'Live Build'
-  codename: 'Club Expansion & Live DJ',
-  updatedAt: '2026-12-26',
+  channel: 'Preview', // 'Alpha' | 'Beta' | 'Preview' | 'Stable Build' | 'Live Build'
+  codename: 'Living Nightclub',
+  updatedAt: '2026-12-28',
   get full() {
     return `v${this.major}.${this.minor}.${this.patch}`;
   },
@@ -16,6 +16,17 @@ export const APP_VERSION = {
 };
 
 export const CHANGELOG = [
+  {
+    version: 'v1.5.0',
+    date: '2026-12-28',
+    title: 'Living Nightclub — Layered Characters, 31 Procedural Animations, Social Graph & Dynamic Lighting',
+    highlights: [
+      'Layered 2.5D character architecture (js/characters/*) with 16 hairstyles, 10 hair colors, 8 skin tones, 20 outfits, 8 footwear styles, 12 accessories, 8 expressions & 4 adult silhouettes.',
+      'Delta-time animation state machine covering 31 states, 8-direction orientation, smooth pose blending & 12+ BPM-synced dance routines with personal space reservations.',
+      'Living NPC Utility AI with 14 guest categories, full needs, persistent Social Graph (STRANGER → REGULAR_GROUP / RIVAL), 2–4 guest conversation groups & max-3 non-overlapping speech bubbles.',
+      '8 Dynamic Lighting Presets, 15 decorative catalog items, architectural tier boundaries, optional Layout Presets with Undo, 5 Camera Presets (including Cinematic Tour), Graphics/Accessibility settings & compact Guest Info Card.',
+    ],
+  },
   {
     version: 'v1.3.0',
     date: '2026-12-26',
